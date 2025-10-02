@@ -4,10 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-User=usuario
-WorkingDirectory=/home/usuario/meu-bolso
-Environment=PATH=/home/usuario/meu-bolso/venv/bin
-ExecStart=/home/usuario/meu-bolso/venv/bin/python app.py
+User=ubuntu
+WorkingDirectory=/home/ubuntu/meu-bolso
+Environment=PATH=/home/ubuntu/meu-bolso/venv/bin
+ExecStart=/home/ubuntu/meu-bolso/venv/bin/python app.py --port 80
 Restart=always
 RestartSec=10
 
