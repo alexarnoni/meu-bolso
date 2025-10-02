@@ -313,6 +313,9 @@ HTML_TEMPLATE = '''
                     <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
                         <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
                     </div>
+                    <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        🔐 Alterar Senha
+                    </button>
                     <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm">
                         🚪 Sair
                     </button>
@@ -537,6 +540,52 @@ HTML_TEMPLATE = '''
                             💾 Salvar Alterações
                         </button>
                         <button onclick="fecharModalContas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                            Cancelar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para alterar senha -->
+    <div id="modalSenha" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-800">🔐 Alterar Senha</h2>
+                        <button onclick="fecharModalSenha()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                    </div>
+                    
+                    <form id="formSenha" class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Senha Atual</label>
+                            <input type="password" id="senhaAtual" required 
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Nova Senha</label>
+                            <input type="password" id="novaSenha" required minlength="6"
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Confirmar Nova Senha</label>
+                            <input type="password" id="confirmarSenha" required minlength="6"
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                        </div>
+                        
+                        <div id="erroSenha" class="hidden text-red-600 text-sm"></div>
+                        <div id="sucessoSenha" class="hidden text-green-600 text-sm"></div>
+                    </form>
+                    
+                    <div class="flex gap-4 mt-6">
+                        <button onclick="alterarSenha()" class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                            🔐 Alterar Senha
+                        </button>
+                        <button onclick="fecharModalSenha()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
                             Cancelar
                         </button>
                     </div>
@@ -778,6 +827,75 @@ HTML_TEMPLATE = '''
             }
         }
 
+        // Funções do modal de senha
+        function abrirModalSenha() {
+            document.getElementById('modalSenha').classList.remove('hidden');
+            document.getElementById('formSenha').reset();
+            document.getElementById('erroSenha').classList.add('hidden');
+            document.getElementById('sucessoSenha').classList.add('hidden');
+        }
+
+        function fecharModalSenha() {
+            document.getElementById('modalSenha').classList.add('hidden');
+        }
+
+        async function alterarSenha() {
+            const senhaAtual = document.getElementById('senhaAtual').value;
+            const novaSenha = document.getElementById('novaSenha').value;
+            const confirmarSenha = document.getElementById('confirmarSenha').value;
+            
+            // Limpar mensagens anteriores
+            document.getElementById('erroSenha').classList.add('hidden');
+            document.getElementById('sucessoSenha').classList.add('hidden');
+            
+            if (!senhaAtual || !novaSenha || !confirmarSenha) {
+                document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
+                document.getElementById('erroSenha').classList.remove('hidden');
+                return;
+            }
+            
+            if (novaSenha !== confirmarSenha) {
+                document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
+                document.getElementById('erroSenha').classList.remove('hidden');
+                return;
+            }
+            
+            if (novaSenha.length < 6) {
+                document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
+                document.getElementById('erroSenha').classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/change-password', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        senha_atual: senhaAtual,
+                        nova_senha: novaSenha,
+                        confirmar_senha: confirmarSenha
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('sucessoSenha').textContent = result.message;
+                    document.getElementById('sucessoSenha').classList.remove('hidden');
+                    document.getElementById('formSenha').reset();
+                    setTimeout(() => {
+                        fecharModalSenha();
+                    }, 2000);
+                } else {
+                    document.getElementById('erroSenha').textContent = result.error;
+                    document.getElementById('erroSenha').classList.remove('hidden');
+                }
+            } catch (error) {
+                document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
+                document.getElementById('erroSenha').classList.remove('hidden');
+            }
+        }
+
         // Submeter formulário
         document.getElementById('formTransacao').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -975,5 +1093,37 @@ def api_atualizar_saldos():
     
     return jsonify({'success': True})
 
+@app.route('/api/change-password', methods=['POST'])
+@login_required
+def api_change_password():
+    dados = request.json
+    senha_atual = dados.get('senha_atual')
+    nova_senha = dados.get('nova_senha')
+    confirmar_senha = dados.get('confirmar_senha')
+    
+    if not senha_atual or not nova_senha or not confirmar_senha:
+        return jsonify({'success': False, 'error': 'Todos os campos são obrigatórios'}), 400
+    
+    if nova_senha != confirmar_senha:
+        return jsonify({'success': False, 'error': 'Nova senha e confirmação não coincidem'}), 400
+    
+    if len(nova_senha) < 6:
+        return jsonify({'success': False, 'error': 'Nova senha deve ter pelo menos 6 caracteres'}), 400
+    
+    # Verificar senha atual
+    username = session.get('user_id')
+    if not verify_password(username, senha_atual):
+        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 400
+    
+    # Atualizar senha
+    with get_db() as conn:
+        cursor = conn.cursor()
+        salt = secrets.token_hex(16)
+        password_hash = hash_password(nova_senha, salt)
+        cursor.execute('UPDATE usuarios SET password_hash = ?, salt = ? WHERE username = ?', 
+                      (password_hash, salt, username))
+    
+    return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
+
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5000, debug=False)
+    app.run(host='0.0.0.0', port=80, debug=False)
