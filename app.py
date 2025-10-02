@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 import secrets
 import os
+import math
 
 app = Flask(__name__)
 
@@ -672,14 +673,28 @@ HTML_TEMPLATE = '''
         async function salvarSaldosContas() {
             const res = await fetch('/api/contas');
             const contas = await res.json();
-            
-            const alteracoes = contas.map(conta => {
-                const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
-                return {
+
+            const alteracoes = [];
+            for (const conta of contas) {
+                const campo = document.getElementById(`saldo_${conta.id}`);
+                const valorDigitado = campo ? campo.value : '';
+
+                if (valorDigitado === '') {
+                    alert('Preencha o saldo de todas as contas antes de salvar.');
+                    return;
+                }
+
+                const novoSaldo = Number(valorDigitado);
+                if (Number.isNaN(novoSaldo)) {
+                    alert('Preencha o saldo de todas as contas com um valor numérico válido.');
+                    return;
+                }
+
+                alteracoes.push({
                     id: conta.id,
                     saldo_atual: novoSaldo
-                };
-            });
+                });
+            }
 
             const response = await fetch('/api/contas/saldos', {
                 method: 'POST',
@@ -952,13 +967,40 @@ def api_contas():
 @app.route('/api/contas/saldos', methods=['POST'])
 @login_required
 def api_atualizar_saldos():
-    dados = request.json
-    alteracoes = dados['alteracoes']
-    
+    dados = request.get_json(silent=True) or {}
+    alteracoes = dados.get('alteracoes')
+
+    if not isinstance(alteracoes, list):
+        return jsonify({'success': False, 'error': 'Lista de alterações inválida.'}), 400
+
+    entradas_normalizadas = []
+    for indice, alteracao in enumerate(alteracoes, start=1):
+        if not isinstance(alteracao, dict):
+            return jsonify({'success': False, 'error': f'Alteração #{indice} está em formato inválido.'}), 400
+
+        conta_id = alteracao.get('id')
+        saldo_atual = alteracao.get('saldo_atual')
+
+        if conta_id is None:
+            return jsonify({'success': False, 'error': f'Conta inválida informada na alteração #{indice}.'}), 400
+
+        if saldo_atual is None:
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} não pode ser vazio.'}), 400
+
+        try:
+            saldo_normalizado = float(saldo_atual)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} deve ser numérico.'}), 400
+
+        if math.isnan(saldo_normalizado):
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} não pode ser NaN.'}), 400
+
+        entradas_normalizadas.append({'id': conta_id, 'saldo_atual': saldo_normalizado})
+
     with get_db() as conn:
         cursor = conn.cursor()
-        
-        for alteracao in alteracoes:
+
+        for alteracao in entradas_normalizadas:
             # Buscar saldo anterior
             cursor.execute('SELECT saldo_atual FROM contas WHERE id = ?', (alteracao['id'],))
             saldo_anterior = cursor.fetchone()['saldo_atual']
