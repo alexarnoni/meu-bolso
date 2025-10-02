@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 import secrets
 import os
+import math
 
 app = Flask(__name__)
 
@@ -13,7 +14,6 @@ app = Flask(__name__)
 # =======================
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
 
-# Define se o cookie de sessão deve ser enviado apenas por HTTPS
 app.config['SESSION_COOKIE_SECURE'] = os.getenv('FLASK_SESSION_COOKIE_SECURE', '').strip().lower() in {
     '1', 'true', 'yes', 'on'
 }
@@ -23,11 +23,11 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # Arquivo do banco de dados
 DB_FILE = 'financas.db'
 
-# Context manager para conexão com o banco
+# Context manager
 @contextmanager
 def get_db():
     conn = sqlite3.connect(DB_FILE)
-    conn.row_factory = sqlite3.Row  # Retorna resultados como dicionários
+    conn.row_factory = sqlite3.Row
     try:
         yield conn
         conn.commit()
@@ -43,8 +43,6 @@ def get_db():
 def init_db():
     with get_db() as conn:
         cursor = conn.cursor()
-
-        # Tabela de contas bancárias
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS contas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -56,7 +54,6 @@ def init_db():
             )
         ''')
 
-        # Inserir contas padrão
         contas_padrao = [
             ('Santander', 0.0, '#EC0000'),
             ('Nubank', 0.0, '#8A05BE'),
@@ -66,21 +63,17 @@ def init_db():
         for nome, saldo, cor in contas_padrao:
             cursor.execute('INSERT OR IGNORE INTO contas (nome, saldo_atual, cor) VALUES (?, ?, ?)', (nome, saldo, cor))
 
-        # Tabela de configurações
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS config (
                 chave TEXT PRIMARY KEY,
                 valor REAL
             )
         ''')
-
-        # Inserir saldo inicial se não existir
         cursor.execute('''
             INSERT OR IGNORE INTO config (chave, valor) 
             VALUES ('saldo_inicial', 885.00)
         ''')
 
-        # Tabela de categorias
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS categorias (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -88,13 +81,9 @@ def init_db():
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         ''')
-
-        # Categorias padrão
-        categorias_padrao = ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']
-        for cat in categorias_padrao:
+        for cat in ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']:
             cursor.execute('INSERT OR IGNORE INTO categorias (nome) VALUES (?)', (cat,))
 
-        # Tabela de transações
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS transacoes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -114,7 +103,6 @@ def init_db():
             )
         ''')
 
-        # Tabela de histórico de saldos
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS historico_saldos (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -127,7 +115,6 @@ def init_db():
             )
         ''')
 
-        # Tabela de usuários
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS usuarios (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -139,8 +126,6 @@ def init_db():
                 ultimo_login TIMESTAMP
             )
         ''')
-
-        # Criar usuário padrão se não existir
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
             salt = secrets.token_hex(16)
@@ -150,7 +135,6 @@ def init_db():
                 VALUES (?, ?, ?)
             ''', ('admin', password_hash, salt))
 
-        # Índices
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_tipo ON transacoes(tipo)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_pago ON transacoes(pago)')
@@ -158,11 +142,10 @@ def init_db():
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_conta_id ON transacoes(conta_id)')
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_historico_conta ON historico_saldos(conta_id)')
 
-# Inicializar banco ao iniciar
 init_db()
 
 # =======================
-# Funções de autenticação
+# Autenticação
 # =======================
 def hash_password(password, salt):
     return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
@@ -174,8 +157,7 @@ def verify_password(username, password):
         result = cursor.fetchone()
         if result:
             stored_hash, salt = result
-            password_hash = hash_password(password, salt)
-            return password_hash == stored_hash
+            return hash_password(password, salt) == stored_hash
         return False
 
 def login_required(f):
@@ -192,11 +174,92 @@ def update_last_login(username):
         cursor.execute('UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = ?', (username,))
 
 # =======================
-# Rotas e templates
+# Função de resumo
 # =======================
-# (mantém exatamente como você já tem — LOGIN_TEMPLATE, HTML_TEMPLATE, rotas /login, /logout, /api/... etc.)
-# Não há mais conflitos nessa parte.
+def calcular_resumo(mes=None, ano=None):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT valor FROM config WHERE chave = ?', ('saldo_inicial',))
+        saldo_inicial = cursor.fetchone()['valor']
+
+        query = 'SELECT tipo, SUM(valor) as total FROM transacoes WHERE 1=1'
+        params = []
+        if mes and ano:
+            query += ' AND mes = ? AND ano = ?'
+            params.extend([mes, ano])
+        query += ' GROUP BY tipo'
+
+        cursor.execute(query, params)
+        resultados = {row['tipo']: row['total'] for row in cursor.fetchall()}
+
+        receitas = resultados.get('receita', 0.0)
+        despesas = resultados.get('despesa', 0.0)
+
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        contas = [dict(row) for row in cursor.fetchall()]
+
+        saldo_total = sum(conta['saldo_atual'] for conta in contas)
+
+        return {
+            'receitas': receitas,
+            'despesas': despesas,
+            'saldo': saldo_total,
+            'economia': receitas - despesas,
+            'contas': contas
+        }
+
 # =======================
+# Rotas principais e APIs
+# =======================
+# (templates e rotas /login, /logout, /api/... ficam iguais ao que você já tem)
+
+@app.route('/api/contas/saldos', methods=['POST'])
+@login_required
+def api_atualizar_saldos():
+    dados = request.get_json(silent=True) or {}
+    alteracoes = dados.get('alteracoes')
+
+    if not isinstance(alteracoes, list):
+        return jsonify({'success': False, 'error': 'Lista de alterações inválida.'}), 400
+
+    entradas_normalizadas = []
+    for indice, alteracao in enumerate(alteracoes, start=1):
+        if not isinstance(alteracao, dict):
+            return jsonify({'success': False, 'error': f'Alteração #{indice} em formato inválido.'}), 400
+
+        conta_id = alteracao.get('id')
+        saldo_atual = alteracao.get('saldo_atual')
+
+        if conta_id is None:
+            return jsonify({'success': False, 'error': f'Conta inválida na alteração #{indice}.'}), 400
+        if saldo_atual is None:
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} não pode ser vazio.'}), 400
+
+        try:
+            saldo_normalizado = float(saldo_atual)
+        except (TypeError, ValueError):
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} deve ser numérico.'}), 400
+
+        if math.isnan(saldo_normalizado):
+            return jsonify({'success': False, 'error': f'O saldo da conta {conta_id} não pode ser NaN.'}), 400
+
+        entradas_normalizadas.append({'id': conta_id, 'saldo_atual': saldo_normalizado})
+
+    with get_db() as conn:
+        cursor = conn.cursor()
+        for alteracao in entradas_normalizadas:
+            cursor.execute('SELECT saldo_atual FROM contas WHERE id = ?', (alteracao['id'],))
+            saldo_anterior = cursor.fetchone()['saldo_atual']
+
+            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ?', 
+                           (alteracao['saldo_atual'], alteracao['id']))
+
+            cursor.execute('''
+                INSERT INTO historico_saldos (conta_id, saldo_anterior, saldo_novo, motivo)
+                VALUES (?, ?, ?, ?)
+            ''', (alteracao['id'], saldo_anterior, alteracao['saldo_atual'], 'Ajuste manual'))
+
+    return jsonify({'success': True})
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5000, debug=False)
