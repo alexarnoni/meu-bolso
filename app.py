@@ -1,0 +1,979 @@
+from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
+import sqlite3
+from datetime import datetime
+from contextlib import contextmanager
+import hashlib
+import secrets
+import os
+
+app = Flask(__name__)
+
+# Configurações de segurança
+app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+app.config['SESSION_COOKIE_HTTPONLY'] = True
+app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+
+# Arquivo do banco de dados
+DB_FILE = 'financas.db'
+
+# Context manager para conexão com o banco
+@contextmanager
+def get_db():
+    conn = sqlite3.connect(DB_FILE)
+    conn.row_factory = sqlite3.Row  # Retorna resultados como dicionários
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+# Inicializar banco de dados
+def init_db():
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        # Tabela de contas bancárias
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS contas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT UNIQUE NOT NULL,
+                saldo_atual REAL NOT NULL DEFAULT 0.0,
+                cor TEXT NOT NULL DEFAULT '#3B82F6',
+                ativo BOOLEAN NOT NULL DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        # Inserir contas padrão
+        contas_padrao = [
+            ('Santander', 0.0, '#EC0000'),
+            ('Nubank', 0.0, '#8A05BE'),
+            ('Mercado Pago', 0.0, '#00B1EA'),
+            ('Inter', 0.0, '#FF8C00')
+        ]
+        for nome, saldo, cor in contas_padrao:
+            cursor.execute('INSERT OR IGNORE INTO contas (nome, saldo_atual, cor) VALUES (?, ?, ?)', (nome, saldo, cor))
+        
+        # Tabela de configurações
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS config (
+                chave TEXT PRIMARY KEY,
+                valor REAL
+            )
+        ''')
+        
+        # Inserir saldo inicial se não existir
+        cursor.execute('''
+            INSERT OR IGNORE INTO config (chave, valor) 
+            VALUES ('saldo_inicial', 885.00)
+        ''')
+        
+        # Tabela de categorias
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS categorias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT UNIQUE NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        # Categorias padrão
+        categorias_padrao = ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']
+        for cat in categorias_padrao:
+            cursor.execute('INSERT OR IGNORE INTO categorias (nome) VALUES (?)', (cat,))
+        
+        # Tabela de transações (versão simplificada)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transacoes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                tipo TEXT NOT NULL CHECK(tipo IN ('receita', 'despesa', 'transferencia')),
+                descricao TEXT NOT NULL,
+                valor REAL NOT NULL,
+                categoria TEXT NOT NULL,
+                conta_id INTEGER DEFAULT 1,
+                conta_destino_id INTEGER,
+                mes INTEGER NOT NULL,
+                ano INTEGER NOT NULL,
+                pago BOOLEAN NOT NULL DEFAULT 0,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (categoria) REFERENCES categorias(nome),
+                FOREIGN KEY (conta_id) REFERENCES contas(id),
+                FOREIGN KEY (conta_destino_id) REFERENCES contas(id)
+            )
+        ''')
+        
+        # Tabela de histórico de saldos
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS historico_saldos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conta_id INTEGER NOT NULL,
+                saldo_anterior REAL NOT NULL,
+                saldo_novo REAL NOT NULL,
+                motivo TEXT NOT NULL,
+                data_alteracao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (conta_id) REFERENCES contas(id)
+            )
+        ''')
+        
+        # Tabela de usuários
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                ativo BOOLEAN NOT NULL DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                ultimo_login TIMESTAMP
+            )
+        ''')
+        
+        # Criar usuário padrão se não existir
+        cursor.execute('SELECT COUNT(*) FROM usuarios')
+        if cursor.fetchone()[0] == 0:
+            # Criar usuário padrão: admin / admin123
+            salt = secrets.token_hex(16)
+            password_hash = hashlib.pbkdf2_hmac('sha256', b'admin123', salt.encode(), 100000).hex()
+            cursor.execute('''
+                INSERT INTO usuarios (username, password_hash, salt) 
+                VALUES (?, ?, ?)
+            ''', ('admin', password_hash, salt))
+        
+        # Índices para melhor performance
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_tipo ON transacoes(tipo)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_pago ON transacoes(pago)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_categoria ON transacoes(categoria)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_conta_id ON transacoes(conta_id)')
+        cursor.execute('CREATE INDEX IF NOT EXISTS idx_historico_conta ON historico_saldos(conta_id)')
+
+# Inicializar banco ao iniciar a aplicação
+init_db()
+
+# Funções de autenticação
+def hash_password(password, salt):
+    return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
+
+def verify_password(username, password):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ? AND ativo = 1', (username,))
+        result = cursor.fetchone()
+        
+        if result:
+            stored_hash, salt = result
+            password_hash = hash_password(password, salt)
+            return password_hash == stored_hash
+        return False
+
+def login_required(f):
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    decorated_function.__name__ = f.__name__
+    return decorated_function
+
+def update_last_login(username):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = ?', (username,))
+
+def calcular_resumo(mes=None, ano=None):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        # Buscar saldo inicial
+        cursor.execute('SELECT valor FROM config WHERE chave = ?', ('saldo_inicial',))
+        saldo_inicial = cursor.fetchone()['valor']
+        
+        # Query base
+        query = '''
+            SELECT tipo, SUM(valor) as total 
+            FROM transacoes 
+            WHERE 1=1
+        '''
+        params = []
+        
+        # Filtrar por mês/ano se especificado
+        if mes and ano:
+            query += ' AND mes = ? AND ano = ?'
+            params.extend([mes, ano])
+        
+        query += ' GROUP BY tipo'
+        
+        cursor.execute(query, params)
+        resultados = {row['tipo']: row['total'] for row in cursor.fetchall()}
+        
+        receitas = resultados.get('receita', 0.0)
+        despesas = resultados.get('despesa', 0.0)
+        
+        # Buscar saldos por conta
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        contas = [dict(row) for row in cursor.fetchall()]
+        
+        # Calcular saldo total (soma de todas as contas)
+        saldo_total = sum(conta['saldo_atual'] for conta in contas)
+        
+        return {
+            'receitas': receitas,
+            'despesas': despesas,
+            'saldo': saldo_total,
+            'economia': receitas - despesas,
+            'contas': contas
+        }
+
+LOGIN_TEMPLATE = '''
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Bolso - Login</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .fade-in { animation: fadeIn 0.5s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen flex items-center justify-center">
+    <div class="bg-white rounded-2xl shadow-2xl p-8 w-full max-w-md fade-in">
+        <div class="text-center mb-8">
+            <div class="text-6xl mb-4">💰</div>
+            <h1 class="text-3xl font-bold text-gray-800">Meu Bolso</h1>
+            <p class="text-gray-600 mt-2">Controle Financeiro Pessoal</p>
+        </div>
+        
+        <form method="POST" class="space-y-6">
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
+                <input type="text" name="username" required 
+                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                       placeholder="Digite seu usuário">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+                <input type="password" name="password" required 
+                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                       placeholder="Digite sua senha">
+            </div>
+            
+            <button type="submit" 
+                    class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors">
+                🔐 Entrar
+            </button>
+        </form>
+        
+        <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+            <p class="text-sm text-yellow-800">
+                <strong>Usuário padrão:</strong><br>
+                Usuário: <code>admin</code><br>
+                Senha: <code>admin123</code>
+            </p>
+            <p class="text-xs text-yellow-600 mt-2">
+                ⚠️ Altere essas credenciais após o primeiro acesso!
+            </p>
+        </div>
+        
+        <div class="mt-6 text-center">
+            <p class="text-xs text-gray-500">
+                🔒 Conexão segura com criptografia
+            </p>
+        </div>
+    </div>
+</body>
+</html>
+'''
+
+HTML_TEMPLATE = '''
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Controle de Finanças</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .fade-in { animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen">
+    <div class="container mx-auto p-4 md:p-8 max-w-7xl">
+        <!-- Header -->
+        <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+            <div class="flex items-center justify-between mb-4">
+                <h1 class="text-3xl font-bold text-slate-800">💰 Controle de Finanças</h1>
+                <div class="flex items-center gap-4">
+                    <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
+                        <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
+                    </div>
+                    <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm">
+                        🚪 Sair
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Filtro de mês -->
+            <div class="flex flex-wrap gap-4 mb-4">
+                <select id="mesSelect" class="px-4 py-2 border-2 border-slate-300 rounded-lg">
+                    <option value="">Todos os meses</option>
+                    <option value="1">Janeiro</option>
+                    <option value="2">Fevereiro</option>
+                    <option value="3">Março</option>
+                    <option value="4">Abril</option>
+                    <option value="5">Maio</option>
+                    <option value="6">Junho</option>
+                    <option value="7">Julho</option>
+                    <option value="8">Agosto</option>
+                    <option value="9">Setembro</option>
+                    <option value="10" selected>Outubro</option>
+                    <option value="11">Novembro</option>
+                    <option value="12">Dezembro</option>
+                </select>
+                <select id="anoSelect" class="px-4 py-2 border-2 border-slate-300 rounded-lg">
+                    <option value="2024">2024</option>
+                    <option value="2025" selected>2025</option>
+                    <option value="2026">2026</option>
+                </select>
+                <button onclick="carregarDados()" class="px-6 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    Filtrar
+                </button>
+                <button onclick="limparFiltros()" class="px-6 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors">
+                    Limpar Filtros
+                </button>
+            </div>
+
+            <!-- Cards de resumo -->
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                <div class="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                    <p class="text-sm text-green-600 font-medium mb-1">💵 Receitas</p>
+                    <p id="totalReceitas" class="text-2xl font-bold text-green-700">R$ 0,00</p>
+                </div>
+                <div class="bg-red-50 p-4 rounded-lg border-2 border-red-200">
+                    <p class="text-sm text-red-600 font-medium mb-1">💸 Despesas</p>
+                    <p id="totalDespesas" class="text-2xl font-bold text-red-700">R$ 0,00</p>
+                </div>
+                <div class="bg-blue-50 p-4 rounded-lg border-2 border-blue-200">
+                    <p class="text-sm text-blue-600 font-medium mb-1">📊 Economia</p>
+                    <p id="totalEconomia" class="text-2xl font-bold text-blue-700">R$ 0,00</p>
+                </div>
+                <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
+                    <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
+                    <p id="saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                </div>
+            </div>
+
+            <!-- Dashboard de Contas Bancárias -->
+            <div class="mt-6">
+                <div class="flex items-center justify-between mb-4">
+                    <h3 class="text-lg font-bold text-slate-800">🏦 Contas Bancárias</h3>
+                    <button onclick="abrirModalContas()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        ✏️ Editar Saldos
+                    </button>
+                </div>
+                <div id="dashboardContas" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                    <!-- Será preenchido via JS -->
+                </div>
+            </div>
+
+            <!-- Estatísticas extras -->
+            <div class="mt-4 grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <div class="bg-slate-50 p-3 rounded">
+                    <p class="text-slate-600">Total Transações:</p>
+                    <p id="totalTransacoes" class="font-bold text-slate-800">0</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded">
+                    <p class="text-slate-600">Pendentes:</p>
+                    <p id="totalPendentes" class="font-bold text-amber-600">0</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded">
+                    <p class="text-slate-600">Pagas:</p>
+                    <p id="totalPagas" class="font-bold text-green-600">0</p>
+                </div>
+                <div class="bg-slate-50 p-3 rounded">
+                    <p class="text-slate-600">Categorias:</p>
+                    <p id="totalCategorias" class="font-bold text-blue-600">0</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid md:grid-cols-3 gap-6">
+            <!-- Formulário -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <h2 class="text-xl font-bold text-slate-800 mb-4">➕ Nova Transação</h2>
+                
+                <form id="formTransacao" class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Tipo</label>
+                        <select id="tipo" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            <option value="despesa">💸 Despesa</option>
+                            <option value="receita">💰 Receita</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+                        <input type="text" id="descricao" required class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none" placeholder="Ex: Aluguel">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Valor (R$)</label>
+                        <input type="number" id="valor" step="0.01" required class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none" placeholder="0.00">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+                        <select id="categoria" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            <!-- Será preenchido via JS -->
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Conta</label>
+                        <select id="conta" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            <!-- Será preenchido via JS -->
+                        </select>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">Mês/Ano</label>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="mesTransacao" class="px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <option value="1">Janeiro</option>
+                                <option value="2">Fevereiro</option>
+                                <option value="3">Março</option>
+                                <option value="4">Abril</option>
+                                <option value="5">Maio</option>
+                                <option value="6">Junho</option>
+                                <option value="7">Julho</option>
+                                <option value="8">Agosto</option>
+                                <option value="9">Setembro</option>
+                                <option value="10">Outubro</option>
+                                <option value="11">Novembro</option>
+                                <option value="12">Dezembro</option>
+                            </select>
+                            <select id="anoTransacao" class="px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <option value="2024">2024</option>
+                                <option value="2025">2025</option>
+                                <option value="2026">2026</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center">
+                        <input type="checkbox" id="pago" class="w-4 h-4 text-blue-600">
+                        <label for="pago" class="ml-2 text-sm text-slate-700">✅ Já foi pago</label>
+                    </div>
+
+                    <button type="submit" class="w-full px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold transition-colors">
+                        Adicionar Transação
+                    </button>
+                </form>
+
+                <!-- Gerenciar categorias -->
+                <div class="mt-6 pt-6 border-t border-slate-200">
+                    <h3 class="font-bold text-slate-800 mb-3">📂 Gerenciar Categorias</h3>
+                    <div class="flex gap-2">
+                        <input type="text" id="novaCategoria" placeholder="Nova categoria" class="flex-1 px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                        <button onclick="adicionarCategoria()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                            ➕
+                        </button>
+                    </div>
+                    <div id="listaCategorias" class="mt-3 flex flex-wrap gap-2">
+                        <!-- Será preenchido via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Lista de transações -->
+            <div class="md:col-span-2 space-y-4">
+                <!-- Transações não pagas -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-xl font-bold text-slate-800">⏳ Pendentes</h2>
+                        <span id="badgePendentes" class="px-3 py-1 bg-amber-100 text-amber-700 rounded-full text-sm font-semibold">0</span>
+                    </div>
+                    <div id="listaPendentes" class="space-y-2 max-h-96 overflow-y-auto">
+                        <!-- Será preenchido via JS -->
+                    </div>
+                </div>
+
+                <!-- Transações pagas -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-xl font-bold text-slate-800">✅ Pagas</h2>
+                        <span id="badgePagas" class="px-3 py-1 bg-green-100 text-green-700 rounded-full text-sm font-semibold">0</span>
+                    </div>
+                    <div id="listaPagas" class="space-y-2 max-h-96 overflow-y-auto">
+                        <!-- Será preenchido via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para editar saldos das contas -->
+    <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-800">✏️ Editar Saldos das Contas</h2>
+                        <button onclick="fecharModalContas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                    </div>
+                    
+                    <div id="formularioContas" class="space-y-4">
+                        <!-- Será preenchido via JS -->
+                    </div>
+                    
+                    <div class="flex gap-4 mt-6">
+                        <button onclick="salvarSaldosContas()" class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                            💾 Salvar Alterações
+                        </button>
+                        <button onclick="fecharModalContas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                            Cancelar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Inicializar mês/ano atual
+        const hoje = new Date();
+        document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
+        document.getElementById('anoTransacao').value = hoje.getFullYear();
+
+        // Carregar dados
+        async function carregarDados() {
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+            
+            const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
+            const res = await fetch(url);
+            const resumo = await res.json();
+            
+            // Atualizar cards
+            document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
+            document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
+            document.getElementById('totalEconomia').textContent = formatarMoeda(resumo.economia);
+            document.getElementById('saldoAtual').textContent = formatarMoeda(resumo.saldo);
+            
+            // Atualizar dashboard de contas
+            atualizarDashboardContas(resumo.contas);
+            
+            // Carregar transações
+            await carregarTransacoes();
+            await carregarCategorias();
+            await carregarContas();
+        }
+
+        async function carregarTransacoes() {
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+            
+            let url = '/api/transacoes';
+            if (mes && ano) {
+                url += `?mes=${mes}&ano=${ano}`;
+            }
+            
+            const res = await fetch(url);
+            const transacoes = await res.json();
+            
+            const pendentes = transacoes.filter(t => !t.pago);
+            const pagas = transacoes.filter(t => t.pago);
+            
+            // Atualizar estatísticas
+            document.getElementById('totalTransacoes').textContent = transacoes.length;
+            document.getElementById('totalPendentes').textContent = pendentes.length;
+            document.getElementById('totalPagas').textContent = pagas.length;
+            document.getElementById('badgePendentes').textContent = pendentes.length;
+            document.getElementById('badgePagas').textContent = pagas.length;
+            
+            renderizarTransacoes(pendentes, 'listaPendentes');
+            renderizarTransacoes(pagas, 'listaPagas');
+        }
+
+        async function carregarCategorias() {
+            const res = await fetch('/api/categorias');
+            const categorias = await res.json();
+            
+            // Atualizar estatística
+            document.getElementById('totalCategorias').textContent = categorias.length;
+            
+            // Atualizar select
+            const select = document.getElementById('categoria');
+            select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+            
+            // Atualizar lista visual de categorias
+            const listaCat = document.getElementById('listaCategorias');
+            listaCat.innerHTML = categorias.map(cat => 
+                `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
+            ).join('');
+        }
+
+        async function carregarContas() {
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            
+            // Atualizar select de contas
+            const select = document.getElementById('conta');
+            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+        }
+
+        function atualizarDashboardContas(contas) {
+            const container = document.getElementById('dashboardContas');
+            container.innerHTML = contas.map(conta => `
+                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-center justify-between mb-2">
+                        <h4 class="font-semibold text-slate-800">${conta.nome}</h4>
+                        <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                    </div>
+                    <p class="text-2xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
+                        ${formatarMoeda(conta.saldo_atual)}
+                    </p>
+                </div>
+            `).join('');
+        }
+
+        function abrirModalContas() {
+            document.getElementById('modalContas').classList.remove('hidden');
+            carregarFormularioContas();
+        }
+
+        function fecharModalContas() {
+            document.getElementById('modalContas').classList.add('hidden');
+        }
+
+        async function carregarFormularioContas() {
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            
+            const container = document.getElementById('formularioContas');
+            container.innerHTML = contas.map(conta => `
+                <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
+                    <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
+                        <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
+                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function salvarSaldosContas() {
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            
+            const alteracoes = contas.map(conta => {
+                const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
+                return {
+                    id: conta.id,
+                    saldo_atual: novoSaldo
+                };
+            });
+
+            const response = await fetch('/api/contas/saldos', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ alteracoes })
+            });
+
+            if (response.ok) {
+                fecharModalContas();
+                carregarDados();
+            } else {
+                alert('Erro ao salvar saldos!');
+            }
+        }
+
+        function renderizarTransacoes(transacoes, containerId) {
+            const container = document.getElementById(containerId);
+            
+            if (transacoes.length === 0) {
+                container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
+                return;
+            }
+            
+            container.innerHTML = transacoes.map(t => `
+                <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'} fade-in hover:shadow-md transition-shadow">
+                    <div class="flex-1">
+                        <div class="flex items-center gap-2 mb-1">
+                            <span class="font-semibold text-slate-800">${t.descricao}</span>
+                            <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full">${t.categoria}</span>
+                            <span class="text-xs px-2 py-1 rounded-full text-white" style="background-color: ${t.conta_cor || '#6B7280'}">${t.conta_nome || 'N/A'}</span>
+                        </div>
+                        <p class="text-sm text-slate-600">📅 ${t.mes}/${t.ano}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'} text-lg">
+                            ${formatarMoeda(t.valor)}
+                        </span>
+                        <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
+                            ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
+                        </button>
+                        <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
+                            🗑️
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        async function togglePago(id) {
+            await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
+            carregarDados();
+        }
+
+        async function deletarTransacao(id) {
+            if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
+                await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
+                carregarDados();
+            }
+        }
+
+        async function adicionarCategoria() {
+            const nome = document.getElementById('novaCategoria').value.trim();
+            if (!nome) {
+                alert('Digite o nome da categoria!');
+                return;
+            }
+            
+            const res = await fetch('/api/categorias', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nome })
+            });
+            
+            if (res.ok) {
+                document.getElementById('novaCategoria').value = '';
+                carregarDados();
+            } else {
+                alert('Erro ao adicionar categoria. Ela já existe?');
+            }
+        }
+
+        function limparFiltros() {
+            document.getElementById('mesSelect').value = '';
+            document.getElementById('anoSelect').value = '2025';
+            carregarDados();
+        }
+
+        function formatarMoeda(valor) {
+            return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        async function logout() {
+            if (confirm('Tem certeza que deseja sair?')) {
+                await fetch('/logout', { method: 'POST' });
+                window.location.href = '/login';
+            }
+        }
+
+        // Submeter formulário
+        document.getElementById('formTransacao').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const dados = {
+                tipo: document.getElementById('tipo').value,
+                descricao: document.getElementById('descricao').value.trim(),
+                valor: parseFloat(document.getElementById('valor').value),
+                categoria: document.getElementById('categoria').value,
+                conta_id: parseInt(document.getElementById('conta').value),
+                pago: document.getElementById('pago').checked,
+                mes: parseInt(document.getElementById('mesTransacao').value),
+                ano: parseInt(document.getElementById('anoTransacao').value)
+            };
+            
+            const res = await fetch('/api/transacoes', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dados)
+            });
+            
+            if (res.ok) {
+                // Limpar formulário
+                document.getElementById('formTransacao').reset();
+                document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
+                document.getElementById('anoTransacao').value = hoje.getFullYear();
+                carregarDados();
+            } else {
+                alert('Erro ao adicionar transação!');
+            }
+        });
+
+        // Carregar dados ao iniciar
+        carregarDados();
+    </script>
+</body>
+</html>
+'''
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    if request.method == 'POST':
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if verify_password(username, password):
+            session['user_id'] = username
+            update_last_login(username)
+            return redirect(url_for('index'))
+        else:
+            return render_template_string(LOGIN_TEMPLATE), 401
+    
+    return render_template_string(LOGIN_TEMPLATE)
+
+@app.route('/logout', methods=['POST'])
+def logout():
+    session.pop('user_id', None)
+    return redirect(url_for('login'))
+
+@app.route('/')
+@login_required
+def index():
+    return render_template_string(HTML_TEMPLATE)
+
+@app.route('/api/resumo')
+@login_required
+def api_resumo():
+    mes = request.args.get('mes', type=int)
+    ano = request.args.get('ano', type=int)
+    return jsonify(calcular_resumo(mes, ano))
+
+@app.route('/api/transacoes', methods=['GET', 'POST'])
+@login_required
+def api_transacoes():
+    if request.method == 'POST':
+        dados = request.json
+        
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('''
+                INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ''', (
+                dados['tipo'],
+                dados['descricao'],
+                dados['valor'],
+                dados['categoria'],
+                dados['conta_id'],
+                dados['mes'],
+                dados['ano'],
+                dados['pago']
+            ))
+        
+        return jsonify({'success': True})
+    
+    # GET - buscar transações
+    mes = request.args.get('mes', type=int)
+    ano = request.args.get('ano', type=int)
+    
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        query = '''
+            SELECT t.*, c.nome as conta_nome, c.cor as conta_cor 
+            FROM transacoes t 
+            LEFT JOIN contas c ON t.conta_id = c.id 
+            WHERE 1=1
+        '''
+        params = []
+        
+        if mes and ano:
+            query += ' AND t.mes = ? AND t.ano = ?'
+            params.extend([mes, ano])
+        
+        query += ' ORDER BY t.criado_em DESC'
+        
+        cursor.execute(query, params)
+        transacoes = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify(transacoes)
+
+@app.route('/api/transacoes/<int:id>', methods=['DELETE'])
+@login_required
+def api_deletar_transacao(id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('DELETE FROM transacoes WHERE id = ?', (id,))
+    
+    return jsonify({'success': True})
+
+@app.route('/api/transacoes/<int:id>/toggle', methods=['POST'])
+@login_required
+def api_toggle_transacao(id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ?', (id,))
+    
+    return jsonify({'success': True})
+
+@app.route('/api/categorias', methods=['GET', 'POST'])
+@login_required
+def api_categorias():
+    if request.method == 'POST':
+        nome = request.json['nome']
+        
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute('INSERT INTO categorias (nome) VALUES (?)', (nome,))
+            return jsonify({'success': True})
+        except sqlite3.IntegrityError:
+            return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
+    
+    # GET
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT nome FROM categorias ORDER BY nome')
+        categorias = [row['nome'] for row in cursor.fetchall()]
+    
+    return jsonify(categorias)
+
+@app.route('/api/contas', methods=['GET'])
+@login_required
+def api_contas():
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT * FROM contas WHERE ativo = 1 ORDER BY nome')
+        contas = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify(contas)
+
+@app.route('/api/contas/saldos', methods=['POST'])
+@login_required
+def api_atualizar_saldos():
+    dados = request.json
+    alteracoes = dados['alteracoes']
+    
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        for alteracao in alteracoes:
+            # Buscar saldo anterior
+            cursor.execute('SELECT saldo_atual FROM contas WHERE id = ?', (alteracao['id'],))
+            saldo_anterior = cursor.fetchone()['saldo_atual']
+            
+            # Atualizar saldo
+            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ?', 
+                         (alteracao['saldo_atual'], alteracao['id']))
+            
+            # Registrar no histórico
+            cursor.execute('''
+                INSERT INTO historico_saldos (conta_id, saldo_anterior, saldo_novo, motivo)
+                VALUES (?, ?, ?, ?)
+            ''', (alteracao['id'], saldo_anterior, alteracao['saldo_atual'], 'Ajuste manual'))
+    
+    return jsonify({'success': True})
+
+if __name__ == '__main__':
+    app.run(host='0.0.0.0', port=5000, debug=False)

@@ -1,0 +1,15 @@
+[Unit]
+Description=Meu Bolso - Aplicação de Controle Financeiro
+After=network.target
+
+[Service]
+Type=simple
+User=usuario
+WorkingDirectory=/home/usuario/meu-bolso
+Environment=PATH=/home/usuario/meu-bolso/venv/bin
+ExecStart=/home/usuario/meu-bolso/venv/bin/python app.py
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target
