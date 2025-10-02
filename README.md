@@ -29,6 +29,24 @@ Sistema completo de controle financeiro com múltiplas contas bancárias, autent
 - **Firewall configurado** automaticamente
 - **HTTPS/SSL** opcional
 
+### Cookies seguros e HTTPS
+
+Quando servir a aplicação sobre HTTPS, defina a variável de ambiente `FLASK_SESSION_COOKIE_SECURE` como `1`, `true`, `on` ou `yes` antes de iniciar o servidor. Isso garante que o cookie de sessão só será transmitido por conexões seguras. Em ambientes HTTP (como desenvolvimento local sem TLS), mantenha essa variável desativada ou não definida para evitar problemas de autenticação.
+
+Exemplos de configuração:
+
+```bash
+# Linux/Mac
+export FLASK_SESSION_COOKIE_SECURE=1
+python app.py
+```
+
+```powershell
+# Windows (PowerShell)
+$env:FLASK_SESSION_COOKIE_SECURE = "1"
+python app.py
+```
+
 ## 📱 Acesso
 
 ### Local
