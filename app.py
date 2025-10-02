@@ -10,7 +10,11 @@ app = Flask(__name__)
 
 # Configurações de segurança
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
-app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+session_cookie_secure = os.getenv('FLASK_SESSION_COOKIE_SECURE', '').strip().lower() in {
+    '1', 'true', 'on', 'yes'
+}
+# Permite habilitar cookies seguros ao servir sobre HTTPS
+app.config['SESSION_COOKIE_SECURE'] = session_cookie_secure
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
