@@ -10,7 +10,10 @@ app = Flask(__name__)
 
 # Configurações de segurança
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
-app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+
+# Define se a aplicação está rodando sobre HTTPS a partir de variável de ambiente
+USE_HTTPS = os.environ.get('MEU_BOLSO_USE_HTTPS', '').strip().lower() in {'1', 'true', 'yes', 'on'}
+app.config['SESSION_COOKIE_SECURE'] = USE_HTTPS
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 

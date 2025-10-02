@@ -49,6 +49,47 @@ Senha: admin123
 
 ⚠️ **IMPORTANTE**: Altere as credenciais após o primeiro acesso!
 
+## 🌐 Modos de Execução: HTTP x HTTPS
+
+A aplicação detecta automaticamente quando deve proteger os cookies de sessão com base na variável de ambiente `MEU_BOLSO_USE_HTTPS`.
+
+### Quando usar HTTP (desenvolvimento/local)
+
+1. **Não** defina `MEU_BOLSO_USE_HTTPS` ou configure-a como `0`/`false`.
+2. Inicie normalmente com:
+   ```bash
+   python app.py
+   ```
+3. Acesse pelo navegador em `http://...`.
+
+### Quando usar HTTPS (produção/seguro)
+
+1. Gere/atualize os certificados executando:
+   ```bash
+   python setup_https.py
+   ```
+2. O script cria `app_https.py` e força `MEU_BOLSO_USE_HTTPS=1` para ativar `SESSION_COOKIE_SECURE`.
+3. Inicie o servidor seguro com:
+   ```bash
+   python app_https.py
+   ```
+4. Acesse a aplicação via `https://...`.
+
+#### Rodando como serviço (systemd ou similares)
+
+- Altere o comando de inicialização para usar `app_https.py` **e** inclua `MEU_BOLSO_USE_HTTPS=1` no ambiente. Exemplo no `financas.service`:
+  ```ini
+  Environment=MEU_BOLSO_USE_HTTPS=1
+  ExecStart=/home/usuario/meu-bolso/venv/bin/python app_https.py
+  ```
+- Reinicie o serviço após as alterações (`sudo systemctl daemon-reload` e `sudo systemctl restart financas`).
+
+### Voltando para HTTP
+
+1. Pare o servidor HTTPS/serviço.
+2. Remova ou defina `MEU_BOLSO_USE_HTTPS=0`.
+3. Volte a iniciar com `python app.py` e acesse via `http://...`.
+
 ## 🛠️ Instalação
 
 ### Windows (Cursor)
