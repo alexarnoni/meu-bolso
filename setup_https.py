@@ -50,7 +50,11 @@ def install_openssl():
 def create_https_app():
     """Criar versão HTTPS da aplicação"""
     https_code = '''
+import os
 import ssl
+
+os.environ.setdefault('MEU_BOLSO_USE_HTTPS', '1')
+
 from app import app
 
 if __name__ == '__main__':
@@ -72,7 +76,7 @@ if __name__ == '__main__':
     
     with open('app_https.py', 'w') as f:
         f.write(https_code)
-    
+
     print("✅ Arquivo app_https.py criado!")
 
 def main():
@@ -86,6 +90,8 @@ def main():
         print("1. Execute: python app_https.py")
         print("2. Acesse: https://144.22.239.128:5000")
         print("3. Aceite o aviso de segurança do navegador")
+        print("4. (Serviços) Configure a variável MEU_BOLSO_USE_HTTPS=1 antes de iniciar o processo")
+
         print("\n🔒 Sua aplicação agora está protegida com HTTPS!")
     else:
         print("\n❌ Falha na configuração HTTPS")
