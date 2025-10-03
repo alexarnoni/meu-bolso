@@ -55,13 +55,13 @@ def api_resumo():
         despesas = float(resultado[1]) if resultado[1] else 0.0
         economia = receitas - despesas
         
-        # Buscar saldo das contas
-        cursor.execute('SELECT SUM(saldo_atual) as saldo FROM contas WHERE ativo = 1')
+        # Buscar saldo das contas DO USUÁRIO
+        cursor.execute('SELECT SUM(saldo_atual) as saldo FROM contas WHERE ativo = 1 AND user_id = ?', (user_id,))
         saldo_result = cursor.fetchone()
         saldo = float(saldo_result[0]) if saldo_result[0] else 0.0
         
-        # Buscar contas para dashboard
-        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        # Buscar contas DO USUÁRIO para dashboard
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 AND user_id = ? ORDER BY nome', (user_id,))
         contas = [dict(row) for row in cursor.fetchall()]
     
     resultado = {

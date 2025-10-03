@@ -28,7 +28,7 @@ def api_transferencias():
                 cursor = conn.cursor()
                 
                 # Verificar se as contas existem e pertencem ao usuário
-                cursor.execute('SELECT id, saldo_atual FROM contas WHERE id IN (?, ?) AND ativo = 1', (conta_origem, conta_destino))
+                cursor.execute('SELECT id, saldo_atual FROM contas WHERE id IN (?, ?) AND ativo = 1 AND user_id = ?', (conta_origem, conta_destino, user_id))
                 contas = {row['id']: row['saldo_atual'] for row in cursor.fetchall()}
                 
                 if conta_origem not in contas or conta_destino not in contas:
@@ -44,8 +44,8 @@ def api_transferencias():
                 ''', (user_id, conta_origem, conta_destino, valor, descricao, datetime.now().strftime('%Y-%m-%d')))
                 
                 # Atualizar saldos das contas
-                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', (valor, conta_origem))
-                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', (valor, conta_destino))
+                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ? AND user_id = ?', (valor, conta_origem, user_id))
+                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ? AND user_id = ?', (valor, conta_destino, user_id))
                 
             return jsonify({'success': True, 'message': 'Transferência realizada com sucesso!'})
         except Exception as e:
@@ -91,8 +91,8 @@ def api_deletar_transferencia(id):
                 return jsonify({'success': False, 'error': 'Transferência não encontrada'}), 404
             
             # Reverter saldos das contas
-            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', (transferencia['valor'], transferencia['conta_origem']))
-            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', (transferencia['valor'], transferencia['conta_destino']))
+            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ? AND user_id = ?', (transferencia['valor'], transferencia['conta_origem'], user_id))
+            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ? AND user_id = ?', (transferencia['valor'], transferencia['conta_destino'], user_id))
             
             # Deletar transferência
             cursor.execute('DELETE FROM transferencias WHERE id = ? AND user_id = ?', (id, user_id))

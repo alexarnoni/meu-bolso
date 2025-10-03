@@ -88,6 +88,54 @@ def get_db():
     finally:
         conn.close()
 
+def criar_dados_padrao_usuario(username, conn=None):
+    """Cria categorias e conta padrão para novo usuário"""
+    
+    def _criar(conn):
+        cursor = conn.cursor()
+        
+        # Categorias padrão
+        categorias_padrao = [
+            'PIX',
+            'Parcelamento', 
+            'Serviço',
+            'Variável',
+            'Receita',
+            'Imprevisto',
+            'Alimentação',
+            'Transporte',
+            'Moradia',
+            'Lazer',
+            'Saúde',
+            'Educação'
+        ]
+        
+        for categoria in categorias_padrao:
+            cursor.execute('''
+                INSERT OR IGNORE INTO categorias (nome, user_id) 
+                VALUES (?, ?)
+            ''', (categoria, username))
+        
+        # Contas padrão
+        contas_padrao = [
+            ('Santander', 0.0, '#EC0000'),
+            ('Nubank', 0.0, '#8A05BE'),
+            ('Mercado Pago', 0.0, '#00B1EA'),
+            ('Inter', 0.0, '#FF8C00')
+        ]
+        
+        for nome, saldo, cor in contas_padrao:
+            cursor.execute('''
+                INSERT OR IGNORE INTO contas (nome, saldo_atual, cor, user_id) 
+                VALUES (?, ?, ?, ?)
+            ''', (nome, saldo, cor, username))
+    
+    if conn:
+        _criar(conn)
+    else:
+        with get_db() as conn:
+            _criar(conn)
+
 # Inicializar banco de dados
 def init_db():
     with get_db() as conn:
@@ -97,11 +145,13 @@ def init_db():
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS contas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT UNIQUE NOT NULL,
+                nome TEXT NOT NULL,
                 saldo_atual REAL NOT NULL DEFAULT 0.0,
                 cor TEXT NOT NULL DEFAULT '#3B82F6',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
-                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
         ''')
         
@@ -163,15 +213,8 @@ def init_db():
             )
         ''')
         
-        # Inserir contas padrão
-        contas_padrao = [
-            ('Santander', 0.0, '#EC0000'),
-            ('Nubank', 0.0, '#8A05BE'),
-            ('Mercado Pago', 0.0, '#00B1EA'),
-            ('Inter', 0.0, '#FF8C00')
-        ]
-        for nome, saldo, cor in contas_padrao:
-            cursor.execute('INSERT OR IGNORE INTO contas (nome, saldo_atual, cor) VALUES (?, ?, ?)', (nome, saldo, cor))
+        # IMPORTANTE: Não criar mais categorias/contas padrão aqui!
+        # Elas serão criadas quando o usuário se registrar
         
         # Tabela de configurações
         cursor.execute('''
@@ -191,15 +234,13 @@ def init_db():
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS categorias (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT UNIQUE NOT NULL,
-                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                nome TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
         ''')
         
-        # Categorias padrão
-        categorias_padrao = ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']
-        for cat in categorias_padrao:
-            cursor.execute('INSERT OR IGNORE INTO categorias (nome) VALUES (?)', (cat,))
         
         # Tabela de transações (versão simplificada)
         cursor.execute('''
@@ -255,16 +296,18 @@ def init_db():
             )
         ''')
         
-        # Criar usuário padrão se não existir
+        # Criar usuário admin se não existir
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
-            # Criar usuário padrão: admin / admin123
-            from utils.security import hash_password as hash_password_security, verify_password as verify_password_security
-            password_hash = hash_password_security('admin123')
+            from utils.security import hash_password
+            password_hash = hash_password('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt) 
                 VALUES (?, ?, ?)
             ''', ('admin', password_hash, ''))
+            
+            # Criar dados padrão para o admin
+            criar_dados_padrao_usuario('admin', conn)
         
         # Índices para melhor performance
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
@@ -2799,6 +2842,9 @@ def login():
                         INSERT INTO usuarios (username, password_hash, salt)
                         VALUES (?, ?, ?)
                     ''', (username, password_hash, ''))
+                    
+                    # ✨ CRIAR DADOS PADRÃO PARA O NOVO USUÁRIO
+                    criar_dados_padrao_usuario(username, conn)
                 
                 # Fazer login automaticamente
                 session['user_id'] = username
