@@ -1457,42 +1457,64 @@ HTML_TEMPLATE = '''
 
         async function carregarContas() {
             try {
-            const res = await fetch('/api/contas');
-            const contas = await res.json();
+                console.log('Carregando contas...'); // Debug
+                const res = await fetch('/api/contas');
                 
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                
+                const contas = await res.json();
                 console.log('Contas carregadas:', contas); // Debug
-            
-            // Atualizar select de contas
-            const select = document.getElementById('conta');
+                
+                // Atualizar select de contas
+                const select = document.getElementById('conta');
                 if (select) {
-            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                    if (contas && contas.length > 0) {
+                        select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                        console.log('Select de contas atualizado com', contas.length, 'contas'); // Debug
+                    } else {
+                        select.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+                        console.log('Nenhuma conta encontrada'); // Debug
+                    }
+                } else {
+                    console.error('Elemento select com id "conta" não encontrado'); // Debug
                 }
                 
                 // Atualizar lista de contas no modal
                 const listaContainer = document.getElementById('listaContas');
                 if (listaContainer) {
-                    listaContainer.innerHTML = contas.map(conta => `
-                        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                            <div class="flex items-center gap-3">
-                                <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                                <div>
-                                    <span class="font-semibold text-slate-800">${conta.nome}</span>
-                                    <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                    if (contas && contas.length > 0) {
+                        listaContainer.innerHTML = contas.map(conta => `
+                            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                                    <div>
+                                        <span class="font-semibold text-slate-800">${conta.nome}</span>
+                                        <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                        ✏️
+                                    </button>
+                                    <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                        🗑️
+                                    </button>
                                 </div>
                             </div>
-                            <div class="flex gap-2">
-                                <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                                    ✏️
-                                </button>
-                                <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                                    🗑️
-                                </button>
-                            </div>
-                        </div>
-                    `).join('');
+                        `).join('');
+                    } else {
+                        listaContainer.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma conta cadastrada</p>';
+                    }
                 }
             } catch (error) {
                 console.error('Erro ao carregar contas:', error);
+                // Mostrar erro no select de contas
+                const select = document.getElementById('conta');
+                if (select) {
+                    select.innerHTML = '<option value="">Erro ao carregar contas</option>';
+                }
             }
         }
 
@@ -1724,8 +1746,8 @@ HTML_TEMPLATE = '''
                     document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
                     document.getElementById('sucessoConta').classList.remove('hidden');
                     document.getElementById('formConta').reset();
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
@@ -1795,8 +1817,8 @@ HTML_TEMPLATE = '''
                     resetarFormularioContas();
                     
                     // Recarregar contas
-                    carregarContas();
-                    carregarDados();
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } else {
                     alert('Erro ao atualizar conta: ' + result.error);
                 }
@@ -1834,8 +1856,8 @@ HTML_TEMPLATE = '''
             if (confirm('Tem certeza que deseja deletar esta conta?')) {
                 try {
                     await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } catch (error) {
                     alert('Erro ao deletar conta');
                 }
@@ -2527,6 +2549,11 @@ HTML_TEMPLATE = '''
 
         // Carregar dados ao iniciar
         carregarDados();
+        
+        // Garantir que as contas sejam carregadas no dropdown de transações
+        setTimeout(() => {
+            carregarContas();
+        }, 100);
     </script>
     
     <!-- Rodapé Profissional -->
