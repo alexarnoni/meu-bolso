@@ -296,6 +296,10 @@ def verify_password(username, password):
 def login_required(f):
     def decorated_function(*args, **kwargs):
         if 'user_id' not in session:
+            # Se for uma requisição API, retornar JSON
+            if request.path.startswith('/api/'):
+                return jsonify({'error': 'Não autorizado'}), 401
+            # Senão, redirecionar para login
             return redirect(url_for('login'))
         return f(*args, **kwargs)
     decorated_function.__name__ = f.__name__
@@ -2750,10 +2754,12 @@ def api_contas():
                     INSERT INTO contas (nome, saldo_atual, cor)
                     VALUES (?, ?, ?)
                 ''', (nome, saldo_atual, cor))
+                conn.commit()  # Adicionar commit explícito
                 
             return jsonify({'success': True, 'message': 'Conta criada com sucesso!'})
         except Exception as e:
-            return jsonify({'success': False, 'error': 'Erro ao criar conta'}), 500
+            print(f"Erro ao criar conta: {str(e)}")  # Log do erro
+            return jsonify({'success': False, 'error': f'Erro ao criar conta: {str(e)}'}), 500
     
     # GET - listar contas
     with get_db() as conn:
