@@ -244,6 +244,10 @@ LOGIN_TEMPLATE = '''
     <style>
         .fade-in { animation: fadeIn 0.5s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
+        .tab-content { display: none; }
+        .tab-content.active { display: block; }
+        .tab-button { transition: all 0.3s; }
+        .tab-button.active { background-color: #3B82F6; color: white; }
     </style>
 </head>
 <body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen flex items-center justify-center">
@@ -254,26 +258,72 @@ LOGIN_TEMPLATE = '''
             <p class="text-gray-600 mt-2">Controle Financeiro Pessoal</p>
         </div>
         
-        <form method="POST" class="space-y-6">
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
-                <input type="text" name="username" required 
-                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
-                       placeholder="Digite seu usuário">
-            </div>
-            
-            <div>
-                <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
-                <input type="password" name="password" required 
-                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
-                       placeholder="Digite sua senha">
-            </div>
-            
-            <button type="submit" 
-                    class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors">
+        <!-- Tabs -->
+        <div class="flex mb-6 bg-gray-100 rounded-lg p-1">
+            <button onclick="showTab('login')" id="loginTab" class="tab-button flex-1 py-2 px-4 rounded-md text-sm font-medium text-gray-600 active">
                 🔐 Entrar
             </button>
-        </form>
+            <button onclick="showTab('register')" id="registerTab" class="tab-button flex-1 py-2 px-4 rounded-md text-sm font-medium text-gray-600">
+                ➕ Criar Conta
+            </button>
+        </div>
+        
+        <!-- Login Form -->
+        <div id="loginContent" class="tab-content active">
+            <form method="POST" class="space-y-6">
+                <input type="hidden" name="action" value="login">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
+                    <input type="text" name="username" required 
+                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                           placeholder="Digite seu usuário">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+                    <input type="password" name="password" required 
+                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                           placeholder="Digite sua senha">
+                </div>
+                
+                <button type="submit" 
+                        class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors">
+                    🔐 Entrar
+                </button>
+            </form>
+        </div>
+        
+        <!-- Register Form -->
+        <div id="registerContent" class="tab-content">
+            <form method="POST" class="space-y-6">
+                <input type="hidden" name="action" value="register">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Nome de Usuário</label>
+                    <input type="text" name="new_username" required 
+                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                           placeholder="Escolha um nome de usuário">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+                    <input type="password" name="new_password" required minlength="6"
+                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                           placeholder="Digite uma senha (mín. 6 caracteres)">
+                </div>
+                
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-2">Confirmar Senha</label>
+                    <input type="password" name="confirm_password" required minlength="6"
+                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                           placeholder="Confirme sua senha">
+                </div>
+                
+                <button type="submit" 
+                        class="w-full px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold transition-colors">
+                    ➕ Criar Conta
+                </button>
+            </form>
+        </div>
         
         <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
             <p class="text-sm text-yellow-800">
@@ -292,6 +342,24 @@ LOGIN_TEMPLATE = '''
             </p>
         </div>
     </div>
+    
+    <script>
+        function showTab(tabName) {
+            // Esconder todos os conteúdos
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Remover active de todos os botões
+            document.querySelectorAll('.tab-button').forEach(button => {
+                button.classList.remove('active');
+            });
+            
+            // Mostrar conteúdo selecionado
+            document.getElementById(tabName + 'Content').classList.add('active');
+            document.getElementById(tabName + 'Tab').classList.add('active');
+        }
+    </script>
 </body>
 </html>
 '''
@@ -368,9 +436,6 @@ HTML_TEMPLATE = '''
                     </div>
                     <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
                         🌙 Modo Noturno
-                    </button>
-                    <button onclick="abrirModalUsuarios()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
-                        👥 Usuários
                     </button>
                     <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         🔐 Alterar Senha
@@ -1204,7 +1269,7 @@ HTML_TEMPLATE = '''
             <div class="flex flex-col md:flex-row items-center justify-between gap-4">
                 <div class="text-slate-600 dark-mode:text-slate-400">
                     <p class="text-sm">© 2025 Meu Bolso - Sistema de Controle Financeiro</p>
-                    <p class="text-xs mt-1">Desenvolvido com ❤️ por <strong>Alexandre Arnoni</strong></p>
+                    <p class="text-xs mt-1">Desenvolvido por <strong>Alexandre Arnoni</strong></p>
                 </div>
                 <div class="flex items-center gap-4 text-sm text-slate-500 dark-mode:text-slate-400">
                     <span>🔒 Conexão segura</span>
@@ -1221,15 +1286,60 @@ HTML_TEMPLATE = '''
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        username = request.form.get('username')
-        password = request.form.get('password')
+        action = request.form.get('action', 'login')
         
-        if verify_password(username, password):
-            session['user_id'] = username
-            update_last_login(username)
-            return redirect(url_for('index'))
-        else:
-            return render_template_string(LOGIN_TEMPLATE), 401
+        if action == 'login':
+            # Login normal
+            username = request.form.get('username')
+            password = request.form.get('password')
+            
+            if verify_password(username, password):
+                session['user_id'] = username
+                update_last_login(username)
+                return redirect(url_for('index'))
+            else:
+                return render_template_string(LOGIN_TEMPLATE), 401
+        
+        elif action == 'register':
+            # Cadastro de novo usuário
+            username = request.form.get('new_username')
+            password = request.form.get('new_password')
+            confirm_password = request.form.get('confirm_password')
+            
+            # Validações
+            if not username or not password or not confirm_password:
+                return render_template_string(LOGIN_TEMPLATE), 400
+            
+            if password != confirm_password:
+                return render_template_string(LOGIN_TEMPLATE), 400
+            
+            if len(password) < 6:
+                return render_template_string(LOGIN_TEMPLATE), 400
+            
+            try:
+                with get_db() as conn:
+                    cursor = conn.cursor()
+                    
+                    # Verificar se usuário já existe
+                    cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
+                    if cursor.fetchone():
+                        return render_template_string(LOGIN_TEMPLATE), 400
+                    
+                    # Criar novo usuário
+                    salt = secrets.token_hex(16)
+                    password_hash = hash_password(password, salt)
+                    cursor.execute('''
+                        INSERT INTO usuarios (username, password_hash, salt)
+                        VALUES (?, ?, ?)
+                    ''', (username, password_hash, salt))
+                
+                # Fazer login automaticamente
+                session['user_id'] = username
+                update_last_login(username)
+                return redirect(url_for('index'))
+                
+            except Exception as e:
+                return render_template_string(LOGIN_TEMPLATE), 500
     
     return render_template_string(LOGIN_TEMPLATE)
 
