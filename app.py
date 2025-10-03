@@ -1431,12 +1431,44 @@ HTML_TEMPLATE = '''
         }
 
         async function carregarContas() {
-            const res = await fetch('/api/contas');
-            const contas = await res.json();
-            
-            // Atualizar select de contas
-            const select = document.getElementById('conta');
-            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+            try {
+                const res = await fetch('/api/contas');
+                const contas = await res.json();
+                
+                console.log('Contas carregadas:', contas); // Debug
+                
+                // Atualizar select de contas
+                const select = document.getElementById('conta');
+                if (select) {
+                    select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                }
+                
+                // Atualizar lista de contas no modal
+                const listaContainer = document.getElementById('listaContas');
+                if (listaContainer) {
+                    listaContainer.innerHTML = contas.map(conta => `
+                        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                            <div class="flex items-center gap-3">
+                                <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                                <div>
+                                    <span class="font-semibold text-slate-800">${conta.nome}</span>
+                                    <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                                </div>
+                            </div>
+                            <div class="flex gap-2">
+                                <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                    ✏️
+                                </button>
+                                <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    `).join('');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar contas:', error);
+            }
         }
 
         function atualizarDashboardContas(contas) {
@@ -1456,6 +1488,7 @@ HTML_TEMPLATE = '''
 
         function abrirModalContas() {
             document.getElementById('modalContas').classList.remove('hidden');
+            carregarContas(); // Carregar lista de contas
             carregarFormularioContas();
         }
 
