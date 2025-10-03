@@ -1368,8 +1368,6 @@ HTML_TEMPLATE = '''
             const res = await fetch(url);
             const resumo = await res.json();
             
-            console.log('Resumo carregado:', resumo); // Debug
-            
             // Atualizar cards
             document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
             document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
@@ -1519,8 +1517,6 @@ HTML_TEMPLATE = '''
         }
 
         function atualizarDashboardContas(contas) {
-            console.log('Atualizando dashboard de contas:', contas); // Debug
-            
             const container = document.getElementById('dashboardContas');
             if (!container) {
                 console.error('Container dashboardContas não encontrado');
@@ -2935,4 +2931,4 @@ def api_toggle_usuario(id):
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=80, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True)
