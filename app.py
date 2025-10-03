@@ -259,12 +259,12 @@ def init_db():
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
             # Criar usuário padrão: admin / admin123
-            salt = secrets.token_hex(16)
-            password_hash = hashlib.pbkdf2_hmac('sha256', b'admin123', salt.encode(), 100000).hex()
+            from utils.security import hash_password as hash_password_security
+            password_hash = hash_password_security('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt) 
                 VALUES (?, ?, ?)
-            ''', ('admin', password_hash, salt))
+            ''', ('admin', password_hash, ''))
         
         # Índices para melhor performance
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
