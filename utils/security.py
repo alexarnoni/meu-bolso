@@ -154,3 +154,17 @@ def record_login_attempt(ip_address, username, success):
         security_manager.record_successful_login(ip_address, username)
     else:
         security_manager.record_failed_attempt(ip_address, username)
+
+def hash_password(password):
+    """Hash da senha usando SHA-256 com salt"""
+    salt = secrets.token_hex(16)
+    password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+    return f"{salt}:{password_hash}"
+
+def verify_password(password, stored_hash):
+    """Verifica se a senha está correta"""
+    try:
+        salt, password_hash = stored_hash.split(':')
+        return hashlib.sha256((password + salt).encode()).hexdigest() == password_hash
+    except:
+        return False
