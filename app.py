@@ -19,7 +19,7 @@ from routes.transferencias import transferencias_bp
 from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
-from utils.security import check_security, record_login_attempt
+# from utils.security import check_security, record_login_attempt
 
 app = Flask(__name__)
 
@@ -45,16 +45,10 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # Middleware de Segurança Global
 @app.before_request
 def security_middleware():
-    # Verificar honeypots
-    from utils.security import security_manager
-    if security_manager.is_honeypot(request.path):
+    # Verificar honeypots básicos
+    honeypot_paths = ['/admin', '/wp-admin', '/phpmyadmin', '/.env', '/api/admin', '/api/debug', '/api/test']
+    if any(honeypot in request.path for honeypot in honeypot_paths):
         return "Endpoint não encontrado", 404
-    
-    # Verificar rate limiting para APIs
-    if request.path.startswith('/api/'):
-        allowed, message = check_security(request, session.get('username'), 'api_access')
-        if not allowed:
-            return jsonify({'error': message}), 429
     
     # Rotação de sessões (expira após 30 minutos de inatividade)
     if 'user_id' in session:
@@ -2533,20 +2527,13 @@ def login():
             username = request.form.get('username')
             password = request.form.get('password')
             
-            # Verificar segurança antes do login
-            allowed, security_message = check_security(request, username, 'login')
-            if not allowed:
-                return render_template_string(LOGIN_TEMPLATE, error=security_message)
-            
             if verify_password(username, password):
                 # Login bem-sucedido
-                record_login_attempt(request.remote_addr, username, True)
                 session['user_id'] = username
                 update_last_login(username)
                 return redirect(url_for('index'))
             else:
                 # Login falhado
-                record_login_attempt(request.remote_addr, username, False)
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
         elif action == 'register':
