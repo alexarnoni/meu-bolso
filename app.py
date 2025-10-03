@@ -304,27 +304,27 @@ LOGIN_TEMPLATE = '''
         
         <!-- Login Form -->
         <div id="loginContent" class="tab-content active">
-            <form method="POST" class="space-y-6">
+        <form method="POST" class="space-y-6">
                 <input type="hidden" name="action" value="login">
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
-                    <input type="text" name="username" required 
-                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
-                           placeholder="Digite seu usuário">
-                </div>
-                
-                <div>
-                    <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
-                    <input type="password" name="password" required 
-                           class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
-                           placeholder="Digite sua senha">
-                </div>
-                
-                <button type="submit" 
-                        class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors">
-                    🔐 Entrar
-                </button>
-            </form>
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Usuário</label>
+                <input type="text" name="username" required 
+                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                       placeholder="Digite seu usuário">
+            </div>
+            
+            <div>
+                <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
+                <input type="password" name="password" required 
+                       class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                       placeholder="Digite sua senha">
+            </div>
+            
+            <button type="submit" 
+                    class="w-full px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold transition-colors">
+                🔐 Entrar
+            </button>
+        </form>
         </div>
         
         <!-- Register Form -->
@@ -336,7 +336,7 @@ LOGIN_TEMPLATE = '''
                     <input type="text" name="new_username" required 
                            class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
                            placeholder="Escolha um nome de usuário">
-                </div>
+        </div>
                 
                 <div>
                     <label class="block text-sm font-medium text-gray-700 mb-2">Senha</label>
@@ -365,6 +365,13 @@ LOGIN_TEMPLATE = '''
                 🔒 Conexão segura com criptografia
             </p>
         </div>
+        
+        <!-- Rodapé discreto -->
+        <div class="mt-6 pt-4 border-t border-gray-200 text-center">
+            <p class="text-xs text-gray-500">
+                © 2025 <strong class="text-gray-700">Meu Bolso</strong> - Desenvolvido por <strong class="text-blue-600">Alexandre Arnoni</strong>
+            </p>
+        </div>
     </div>
     
     <script>
@@ -384,13 +391,6 @@ LOGIN_TEMPLATE = '''
             document.getElementById(tabName + 'Tab').classList.add('active');
         }
     </script>
-    
-    <!-- Rodapé discreto -->
-    <div class="mt-8 pt-6 border-t border-gray-200 text-center">
-        <p class="text-xs text-gray-500">
-            © 2025 <strong class="text-gray-700">Meu Bolso</strong> - Desenvolvido por <strong class="text-blue-600">Alexandre Arnoni</strong>
-        </p>
-    </div>
 </body>
 </html>
 '''
@@ -1119,7 +1119,7 @@ HTML_TEMPLATE = '''
             </div>
 
             <!-- Modal para gerenciar contas -->
-            <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+    <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
         <div class="flex items-center justify-center min-h-screen p-4">
             <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 <div class="p-6">
@@ -1171,7 +1171,7 @@ HTML_TEMPLATE = '''
                     <div>
                         <h3 class="text-lg font-semibold text-slate-800 mb-4">🏦 Suas Contas</h3>
                         <div id="listaContas" class="space-y-2">
-                            <!-- Será preenchido via JS -->
+                        <!-- Será preenchido via JS -->
                         </div>
                     </div>
                     
@@ -2441,16 +2441,16 @@ def login():
         
         if action == 'login':
             # Login normal
-            username = request.form.get('username')
-            password = request.form.get('password')
-            
-            if verify_password(username, password):
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
-                return render_template_string(LOGIN_TEMPLATE), 401
+        username = request.form.get('username')
+        password = request.form.get('password')
         
+        if verify_password(username, password):
+            session['user_id'] = username
+            update_last_login(username)
+            return redirect(url_for('index'))
+        else:
+            return render_template_string(LOGIN_TEMPLATE), 401
+    
         elif action == 'register':
             # Cadastro de novo usuário
             username = request.form.get('new_username')
@@ -2468,8 +2468,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-                with get_db() as conn:
-                    cursor = conn.cursor()
+        with get_db() as conn:
+            cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
