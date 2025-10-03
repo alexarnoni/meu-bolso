@@ -45,13 +45,46 @@ def api_contas():
     
     return jsonify(contas)
 
-@contas_bp.route('/api/contas/<int:id>', methods=['DELETE'])
-def api_deletar_conta(id):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
+@contas_bp.route('/api/contas/<int:id>', methods=['PUT', 'DELETE'])
+def api_gerenciar_conta(id):
+    if request.method == 'PUT':
+        # Atualizar conta
+        dados = request.json
+        nome = dados.get('nome')
+        saldo_atual = dados.get('saldo_atual', 0.0)
+        cor = dados.get('cor', '#3B82F6')
+        
+        if not nome:
+            return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
+        
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+                
+                # Verificar se já existe conta com esse nome (exceto a atual)
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND id != ?', (nome, id))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
+                
+                cursor.execute('''
+                    UPDATE contas 
+                    SET nome = ?, saldo_atual = ?, cor = ?
+                    WHERE id = ? AND ativo = 1
+                ''', (nome, saldo_atual, cor, id))
+                conn.commit()
+                
+            return jsonify({'success': True, 'message': 'Conta atualizada com sucesso!'})
+        except Exception as e:
+            print(f"Erro ao atualizar conta: {str(e)}")
+            return jsonify({'success': False, 'error': f'Erro ao atualizar conta: {str(e)}'}), 500
     
-    return jsonify({'success': True})
+    elif request.method == 'DELETE':
+        # Deletar conta
+        with get_db() as conn:
+            cursor = conn.cursor()
+            cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
+        
+        return jsonify({'success': True})
 
 @contas_bp.route('/api/contas/saldos', methods=['POST'])
 def api_atualizar_saldos():

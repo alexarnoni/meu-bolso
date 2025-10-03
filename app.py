@@ -490,6 +490,7 @@ HTML_TEMPLATE = '''
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Controle de Finanças</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
@@ -1491,7 +1492,6 @@ HTML_TEMPLATE = '''
         function abrirModalContas() {
             document.getElementById('modalContas').classList.remove('hidden');
             carregarContas(); // Carregar lista de contas
-            carregarFormularioContas();
         }
 
         function fecharModalContas() {
@@ -1703,10 +1703,65 @@ HTML_TEMPLATE = '''
         }
 
         async function editarConta(id) {
-            // Por enquanto, apenas recarregar as contas
-            // TODO: Implementar modal de edição
             console.log('Editar conta:', id);
-            carregarContas();
+            
+            // Buscar dados da conta
+            try {
+                const response = await fetch('/api/contas');
+                const contas = await response.json();
+                const conta = contas.find(c => c.id === id);
+                
+                if (conta) {
+                    // Preencher formulário com dados da conta
+                    document.getElementById('nomeConta').value = conta.nome;
+                    document.getElementById('saldoInicial').value = conta.saldo_atual;
+                    document.getElementById('corConta').value = conta.cor;
+                    
+                    // Mostrar botão de atualizar em vez de criar
+                    const btnCriar = document.querySelector('button[type="submit"]');
+                    btnCriar.textContent = 'Atualizar Conta';
+                    btnCriar.onclick = () => atualizarConta(id);
+                    
+                    // Scroll para o formulário
+                    document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
+                }
+            } catch (error) {
+                console.error('Erro ao buscar dados da conta:', error);
+            }
+        }
+
+        async function atualizarConta(id) {
+            const nome = document.getElementById('nomeConta').value.trim();
+            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+            const saldo = parseFloat(saldoStr) || 0;
+            const cor = document.getElementById('corConta').value;
+            
+            try {
+                const response = await fetch(`/api/contas/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nome, saldo_atual: saldo, cor })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    // Resetar formulário
+                    document.getElementById('formConta').reset();
+                    const btnCriar = document.querySelector('button[type="submit"]');
+                    btnCriar.textContent = 'Adicionar Conta';
+                    btnCriar.onclick = null;
+                    
+                    // Recarregar contas
+                    carregarContas();
+                    carregarDados();
+                } else {
+                    alert('Erro ao atualizar conta: ' + result.error);
+                }
+            } catch (error) {
+                console.error('Erro ao atualizar conta:', error);
+                alert('Erro ao atualizar conta');
+            }
         }
 
         async function deletarConta(id) {
