@@ -64,10 +64,14 @@ def api_resumo():
         cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
         contas = [dict(row) for row in cursor.fetchall()]
     
-    return jsonify({
+    resultado = {
         'receitas': receitas,
         'despesas': despesas,
         'economia': economia,
         'saldo': saldo,
         'contas': contas
-    })
+    }
+    
+    print(f"Resumo retornado: {resultado}")  # Debug
+    
+    return jsonify(resultado)
