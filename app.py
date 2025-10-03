@@ -1143,18 +1143,6 @@ HTML_TEMPLATE = '''
             document.getElementById('modalSenha').classList.add('hidden');
         }
 
-        // Funções do modal de contas
-        function abrirModalContas() {
-            document.getElementById('modalContas').classList.remove('hidden');
-            document.getElementById('formConta').reset();
-            document.getElementById('erroConta').classList.add('hidden');
-            document.getElementById('sucessoConta').classList.add('hidden');
-            carregarContas();
-        }
-
-        function fecharModalContas() {
-            document.getElementById('modalContas').classList.add('hidden');
-        }
 
         function selecionarCor(cor) {
             document.getElementById('corConta').value = cor;
