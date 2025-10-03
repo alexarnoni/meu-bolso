@@ -1613,35 +1613,7 @@ HTML_TEMPLATE = '''
             event.target.classList.add('ring-4', 'ring-offset-2');
         }
 
-        async function carregarContas() {
-            try {
-                const response = await fetch('/api/contas');
-                const contas = await response.json();
-                
-                const container = document.getElementById('listaContas');
-                container.innerHTML = contas.map(conta => `
-                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                        <div class="flex items-center gap-3">
-                            <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                            <div>
-                                <span class="font-semibold text-slate-800">${conta.nome}</span>
-                                <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
-                            </div>
-                        </div>
-                        <div class="flex gap-2">
-                            <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                                ✏️
-                            </button>
-                            <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                                🗑️
-                            </button>
-                        </div>
-                    </div>
-                `).join('');
-            } catch (error) {
-                console.error('Erro ao carregar contas:', error);
-            }
-        }
+        // Função carregarContas duplicada removida
 
         async function criarConta() {
             const nome = document.getElementById('nomeConta').value.trim();
@@ -2565,8 +2537,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-        with get_db() as conn:
-            cursor = conn.cursor()
+                with get_db() as conn:
+                    cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
@@ -2743,56 +2715,7 @@ def api_toggle_usuario(id):
     
     return jsonify({'success': True})
 
-@app.route('/api/contas', methods=['GET', 'POST'])
-def api_contas():
-    if request.method == 'POST':
-        dados = request.json
-        print(f"Dados recebidos: {dados}")  # Debug
-        nome = dados.get('nome')
-        saldo_atual = dados.get('saldo_atual', 0.0)
-        cor = dados.get('cor', '#3B82F6')
-        
-        print(f"Nome: {nome}, Saldo: {saldo_atual}, Cor: {cor}")  # Debug
-        
-        if not nome:
-            return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
-        
-        try:
-            with get_db() as conn:
-                cursor = conn.cursor()
-                
-                # Verificar se já existe conta com esse nome
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1', (nome,))
-                if cursor.fetchone():
-                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
-                
-                cursor.execute('''
-                    INSERT INTO contas (nome, saldo_atual, cor)
-                    VALUES (?, ?, ?)
-                ''', (nome, saldo_atual, cor))
-                conn.commit()  # Adicionar commit explícito
-                
-            return jsonify({'success': True, 'message': 'Conta criada com sucesso!'})
-        except Exception as e:
-            print(f"Erro ao criar conta: {str(e)}")  # Log do erro
-            return jsonify({'success': False, 'error': f'Erro ao criar conta: {str(e)}'}), 500
-    
-    # GET - listar contas
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT id, nome, saldo_atual, cor, ativo FROM contas WHERE ativo = 1 ORDER BY nome')
-        contas = [dict(row) for row in cursor.fetchall()]
-    
-    return jsonify(contas)
-
-@app.route('/api/contas/<int:id>', methods=['DELETE'])
-@login_required
-def api_deletar_conta(id):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
-    
-    return jsonify({'success': True})
+# API de contas movida para routes/contas.py
 
 
 if __name__ == '__main__':

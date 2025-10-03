@@ -7,9 +7,12 @@ contas_bp = Blueprint('contas', __name__)
 def api_contas():
     if request.method == 'POST':
         dados = request.json
+        print(f"Dados recebidos: {dados}")  # Debug
         nome = dados.get('nome')
         saldo_atual = dados.get('saldo_atual', 0.0)
         cor = dados.get('cor', '#3B82F6')
+        
+        print(f"Nome: {nome}, Saldo: {saldo_atual}, Cor: {cor}")  # Debug
         
         if not nome:
             return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
@@ -17,14 +20,22 @@ def api_contas():
         try:
             with get_db() as conn:
                 cursor = conn.cursor()
+                
+                # Verificar se já existe conta com esse nome
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1', (nome,))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
+                
                 cursor.execute('''
                     INSERT INTO contas (nome, saldo_atual, cor)
                     VALUES (?, ?, ?)
                 ''', (nome, saldo_atual, cor))
+                conn.commit()  # Adicionar commit explícito
                 
             return jsonify({'success': True, 'message': 'Conta criada com sucesso!'})
         except Exception as e:
-            return jsonify({'success': False, 'error': 'Erro ao criar conta'}), 500
+            print(f"Erro ao criar conta: {str(e)}")  # Log do erro
+            return jsonify({'success': False, 'error': f'Erro ao criar conta: {str(e)}'}), 500
     
     # GET - listar contas
     with get_db() as conn:
