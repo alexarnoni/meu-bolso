@@ -19,7 +19,7 @@ from routes.transferencias import transferencias_bp
 from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
-# from utils.security import check_security, record_login_attempt
+from utils.security import verify_password
 
 app = Flask(__name__)
 
@@ -259,7 +259,7 @@ def init_db():
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
             # Criar usuário padrão: admin / admin123
-            from utils.security import hash_password as hash_password_security
+            from utils.security import hash_password as hash_password_security, verify_password as verify_password_security
             password_hash = hash_password_security('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt) 
@@ -285,23 +285,7 @@ def hash_password(password, salt=None):
     password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
     return f"{salt}:{password_hash}"
 
-def verify_password(username, password):
-    """Verifica se a senha está correta"""
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
-        result = cursor.fetchone()
-        
-        if not result:
-            return False
-        
-        stored_hash = result[0]
-        try:
-            salt, hash_part = stored_hash.split(':')
-            computed = hashlib.sha256((password + salt).encode()).hexdigest()
-            return computed == hash_part
-        except:
-            return False
+# Função verify_password foi movida para utils/security.py e está sendo importada no topo do arquivo
 
 def login_required(f):
     def decorated_function(*args, **kwargs):
@@ -1374,12 +1358,22 @@ HTML_TEMPLATE = '''
 
         // Carregar dados
         async function carregarDados() {
-            const mes = document.getElementById('mesSelect').value;
-            const ano = document.getElementById('anoSelect').value;
-            
-            const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
-            const res = await fetch(url);
-            const resumo = await res.json();
+            try {
+                console.log('Iniciando carregamento de dados...'); // Debug
+                const mes = document.getElementById('mesSelect').value;
+                const ano = document.getElementById('anoSelect').value;
+                
+                const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
+                console.log('URL do resumo:', url); // Debug
+                const res = await fetch(url);
+                console.log('Resposta do resumo:', res.status); // Debug
+                
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                
+                const resumo = await res.json();
+                console.log('Resumo carregado:', resumo); // Debug
             
             // Atualizar cards
             document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
@@ -1404,6 +1398,9 @@ HTML_TEMPLATE = '''
             await carregarTransacoes();
             await carregarCategorias();
             await carregarContas();
+            } catch (error) {
+                console.error('Erro ao carregar dados:', error);
+            }
         }
 
         async function carregarTransacoes() {
@@ -1434,11 +1431,14 @@ HTML_TEMPLATE = '''
 
         async function carregarCategorias() {
             try {
+                console.log('Iniciando carregamento de categorias...'); // Debug
                 const res = await fetch('/api/categorias');
-                console.log('Resposta da API categorias:', res.status); // Debug
+                console.log('Resposta da API categorias:', res.status, res.statusText); // Debug
                 
                 if (!res.ok) {
                     console.error('Erro na API categorias:', res.status, res.statusText);
+                    const errorText = await res.text();
+                    console.error('Detalhes do erro:', errorText);
                     return;
                 }
                 
@@ -1468,10 +1468,14 @@ HTML_TEMPLATE = '''
 
         async function carregarContas() {
             try {
-                console.log('Carregando contas...'); // Debug
+                console.log('Iniciando carregamento de contas...'); // Debug
                 const res = await fetch('/api/contas');
+                console.log('Resposta da API contas:', res.status, res.statusText); // Debug
                 
                 if (!res.ok) {
+                    const errorText = await res.text();
+                    console.error('Erro na API contas:', res.status, res.statusText);
+                    console.error('Detalhes do erro:', errorText);
                     throw new Error(`HTTP error! status: ${res.status}`);
                 }
                 
@@ -2569,7 +2573,7 @@ HTML_TEMPLATE = '''
             }
         }
 
-        // Carregar dados ao iniciar
+        // Carregar dados ao iniciar (assumindo que usuário está logado)
         carregarDados();
         carregarNomeUsuario();
         
@@ -2749,12 +2753,18 @@ def login():
             username = request.form.get('username')
             password = request.form.get('password')
             
-            if verify_password(username, password):
-                # Login bem-sucedido
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
+            # Verificar credenciais no banco
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT username, password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
+                user = cursor.fetchone()
+                
+                if user and verify_password(password, user[1]):
+                    # Login bem-sucedido
+                    session['user_id'] = username
+                    update_last_login(username)
+                    return redirect(url_for('index'))
+                
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
         
@@ -2896,8 +2906,13 @@ def api_change_password():
     user_id = session.get('user_id')
     
     # Verificar senha atual
-    if not verify_password(user_id, senha_atual):
-        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (user_id,))
+        user = cursor.fetchone()
+        
+        if not user or not verify_password(senha_atual, user[0]):
+            return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
     
     # Atualizar senha com hash correto
     with get_db() as conn:
