@@ -1,30 +1,156 @@
+import time
+from collections import defaultdict, deque
+from datetime import datetime, timedelta
 import hashlib
 import secrets
 
-def hash_password(password, salt):
-    """Cria hash da senha com salt"""
-    return hashlib.sha256((password + salt).encode()).hexdigest()
-
-def verify_password(username, password):
-    """Verifica se a senha está correta"""
-    from models.database import get_db
-    
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ? AND ativo = 1', (username,))
-        result = cursor.fetchone()
+class SecurityManager:
+    def __init__(self):
+        # Rate limiting
+        self.login_attempts = defaultdict(list)
+        self.ip_attempts = defaultdict(list)
+        self.max_attempts = 5
+        self.lockout_duration = 300  # 5 minutos
         
-        if not result:
-            return False
+        # Detecção de anomalias
+        self.user_behavior = defaultdict(lambda: {
+            'last_login': None,
+            'login_times': deque(maxlen=10),
+            'ip_addresses': set(),
+            'suspicious_actions': 0
+        })
         
-        stored_hash, salt = result
-        password_hash = hash_password(password, salt)
-        return password_hash == stored_hash
-
-def update_last_login(username):
-    """Atualiza último login do usuário"""
-    from models.database import get_db
+        # Honeypots
+        self.honeypot_endpoints = [
+            '/admin', '/wp-admin', '/phpmyadmin', '/.env',
+            '/api/admin', '/api/debug', '/api/test'
+        ]
     
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = ?', (username,))
+    def check_rate_limit(self, ip_address, username=None):
+        """Verifica se IP ou usuário excedeu limite de tentativas"""
+        now = time.time()
+        
+        # Limpar tentativas antigas
+        self.login_attempts[ip_address] = [
+            attempt for attempt in self.login_attempts[ip_address]
+            if now - attempt < self.lockout_duration
+        ]
+        
+        if username:
+            self.login_attempts[username] = [
+                attempt for attempt in self.login_attempts[username]
+                if now - attempt < self.lockout_duration
+            ]
+        
+        # Verificar limite por IP
+        if len(self.login_attempts[ip_address]) >= self.max_attempts:
+            return False, "Muitas tentativas de login deste IP. Tente novamente em 5 minutos."
+        
+        # Verificar limite por usuário
+        if username and len(self.login_attempts[username]) >= self.max_attempts:
+            return False, "Muitas tentativas de login para este usuário. Tente novamente em 5 minutos."
+        
+        return True, None
+    
+    def record_failed_attempt(self, ip_address, username=None):
+        """Registra tentativa de login falhada"""
+        now = time.time()
+        self.login_attempts[ip_address].append(now)
+        
+        if username:
+            self.login_attempts[username].append(now)
+    
+    def record_successful_login(self, ip_address, username):
+        """Registra login bem-sucedido e limpa tentativas"""
+        now = time.time()
+        
+        # Limpar tentativas de sucesso
+        if ip_address in self.login_attempts:
+            del self.login_attempts[ip_address]
+        if username in self.login_attempts:
+            del self.login_attempts[username]
+        
+        # Atualizar comportamento do usuário
+        behavior = self.user_behavior[username]
+        behavior['last_login'] = now
+        behavior['login_times'].append(now)
+        behavior['ip_addresses'].add(ip_address)
+    
+    def detect_anomalies(self, username, ip_address, action_type):
+        """Detecta comportamentos anômalos"""
+        behavior = self.user_behavior[username]
+        now = time.time()
+        
+        anomalies = []
+        
+        # Verificar IPs suspeitos
+        if len(behavior['ip_addresses']) > 3:
+            anomalies.append("Múltiplos IPs de acesso")
+        
+        # Verificar horários suspeitos (login entre 2h e 6h)
+        current_hour = datetime.now().hour
+        if 2 <= current_hour <= 6:
+            anomalies.append("Login em horário suspeito")
+        
+        # Verificar frequência de login
+        if len(behavior['login_times']) >= 5:
+            recent_logins = [t for t in behavior['login_times'] if now - t < 3600]  # Última hora
+            if len(recent_logins) > 3:
+                anomalies.append("Muitos logins em pouco tempo")
+        
+        # Verificar ações suspeitas
+        if action_type in ['delete_all', 'export_data', 'admin_access']:
+            behavior['suspicious_actions'] += 1
+            anomalies.append("Ação suspeita detectada")
+        
+        return anomalies
+    
+    def is_honeypot(self, path):
+        """Verifica se o endpoint é um honeypot"""
+        return any(honeypot in path for honeypot in self.honeypot_endpoints)
+    
+    def generate_honeypot_response(self):
+        """Gera resposta falsa para honeypots"""
+        fake_data = {
+            'users': [
+                {'id': 1, 'username': 'admin', 'password': 'admin123'},
+                {'id': 2, 'username': 'root', 'password': 'password'}
+            ],
+            'database': 'mysql://root:password@localhost:3306/financas',
+            'api_key': 'sk-1234567890abcdef',
+            'secret': 'super_secret_key_here'
+        }
+        return fake_data
+
+# Instância global
+security_manager = SecurityManager()
+
+def check_security(request, username=None, action_type=None):
+    """Função principal de verificação de segurança"""
+    ip_address = request.remote_addr
+    
+    # Verificar rate limiting
+    allowed, message = security_manager.check_rate_limit(ip_address, username)
+    if not allowed:
+        return False, message
+    
+    # Verificar honeypots
+    if security_manager.is_honeypot(request.path):
+        # Log da tentativa de acesso a honeypot
+        print(f"🚨 HONEYPOT ACCESS ATTEMPT: {ip_address} -> {request.path}")
+        return False, "Endpoint não encontrado"
+    
+    # Detectar anomalias
+    if username:
+        anomalies = security_manager.detect_anomalies(username, ip_address, action_type)
+        if anomalies:
+            print(f"🚨 ANOMALIES DETECTED for {username}: {anomalies}")
+    
+    return True, None
+
+def record_login_attempt(ip_address, username, success):
+    """Registra tentativa de login"""
+    if success:
+        security_manager.record_successful_login(ip_address, username)
+    else:
+        security_manager.record_failed_attempt(ip_address, username)

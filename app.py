@@ -5,6 +5,7 @@ from contextlib import contextmanager
 import hashlib
 import secrets
 import os
+import time
 
 # Importar blueprints
 from routes.graficos import graficos_bp
@@ -18,6 +19,7 @@ from routes.transferencias import transferencias_bp
 from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
+from utils.security import check_security, record_login_attempt
 
 app = Flask(__name__)
 
@@ -39,6 +41,41 @@ app.register_blueprint(alertas_bp)
 app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+
+# Middleware de Segurança Global
+@app.before_request
+def security_middleware():
+    # Verificar honeypots
+    from utils.security import security_manager
+    if security_manager.is_honeypot(request.path):
+        return "Endpoint não encontrado", 404
+    
+    # Verificar rate limiting para APIs
+    if request.path.startswith('/api/'):
+        allowed, message = check_security(request, session.get('username'), 'api_access')
+        if not allowed:
+            return jsonify({'error': message}), 429
+    
+    # Rotação de sessões (expira após 30 minutos de inatividade)
+    if 'user_id' in session:
+        if 'last_activity' not in session:
+            session['last_activity'] = time.time()
+        elif time.time() - session['last_activity'] > 1800:  # 30 minutos
+            session.clear()
+            return redirect(url_for('login'))
+        else:
+            session['last_activity'] = time.time()
+
+# Headers de Segurança
+@app.after_request
+def security_headers(response):
+    response.headers['X-Content-Type-Options'] = 'nosniff'
+    response.headers['X-Frame-Options'] = 'DENY'
+    response.headers['X-XSS-Protection'] = '1; mode=block'
+    response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
+    response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
+    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com;"
+    return response
 
 # Arquivo do banco de dados
 DB_FILE = 'financas.db'
@@ -2496,12 +2533,21 @@ def login():
             username = request.form.get('username')
             password = request.form.get('password')
             
+            # Verificar segurança antes do login
+            allowed, security_message = check_security(request, username, 'login')
+            if not allowed:
+                return render_template_string(LOGIN_TEMPLATE, error=security_message)
+            
             if verify_password(username, password):
+                # Login bem-sucedido
+                record_login_attempt(request.remote_addr, username, True)
                 session['user_id'] = username
                 update_last_login(username)
                 return redirect(url_for('index'))
             else:
-                return render_template_string(LOGIN_TEMPLATE), 401
+                # Login falhado
+                record_login_attempt(request.remote_addr, username, False)
+                return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
         elif action == 'register':
             # Cadastro de novo usuário
