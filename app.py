@@ -2536,15 +2536,15 @@ def login():
         
         if action == 'login':
             # Login normal
-        username = request.form.get('username')
-        password = request.form.get('password')
-        
-        if verify_password(username, password):
+            username = request.form.get('username')
+            password = request.form.get('password')
+            
+            if verify_password(username, password):
                 # Login bem-sucedido
-            session['user_id'] = username
-            update_last_login(username)
-            return redirect(url_for('index'))
-        else:
+                session['user_id'] = username
+                update_last_login(username)
+                return redirect(url_for('index'))
+            else:
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
