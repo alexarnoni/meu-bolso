@@ -362,6 +362,7 @@ LOGIN_TEMPLATE = '''
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Meu Bolso - Login</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente -->
     <style>
         .fade-in { animation: fadeIn 0.5s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
@@ -490,6 +491,7 @@ HTML_TEMPLATE = '''
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Controle de Finanças</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         .fade-in { animation: fadeIn 0.3s; }
@@ -1498,21 +1500,21 @@ HTML_TEMPLATE = '''
 
         async function carregarFormularioContas() {
             try {
-                const res = await fetch('/api/contas');
-                const contas = await res.json();
-                
-                const container = document.getElementById('formularioContas');
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            
+            const container = document.getElementById('formularioContas');
                 if (container) {
-                    container.innerHTML = contas.map(conta => `
-                        <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
-                            <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
-                            <div class="flex-1">
-                                <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
-                                <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
-                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
-                            </div>
-                        </div>
-                    `).join('');
+            container.innerHTML = contas.map(conta => `
+                <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
+                    <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
+                        <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
+                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                    </div>
+                </div>
+            `).join('');
                 } else {
                     console.warn('Elemento formularioContas não encontrado');
                 }
@@ -1896,8 +1898,12 @@ HTML_TEMPLATE = '''
 
         // Event listener para formulário de contas
         document.getElementById('formConta').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await criarConta();
+            try {
+                e.preventDefault();
+                await criarConta();
+            } catch (error) {
+                console.error('Erro no formulário de contas:', error);
+            }
         });
 
         // Variáveis globais para gráficos
@@ -2381,8 +2387,21 @@ HTML_TEMPLATE = '''
 
         // Event listener para formulário de metas
         document.getElementById('formMeta').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await criarMeta();
+            try {
+                e.preventDefault();
+                await criarMeta();
+            } catch (error) {
+                console.error('Erro no formulário de metas:', error);
+            }
+        });
+
+        // Tratamento global de erros
+        window.addEventListener('error', (event) => {
+            console.error('Erro global:', event.error);
+        });
+        
+        window.addEventListener('unhandledrejection', (event) => {
+            console.error('Promise rejeitada:', event.reason);
         });
 
         // Carregar dados ao iniciar
@@ -2556,15 +2575,15 @@ def login():
         
         if action == 'login':
             # Login normal
-            username = request.form.get('username')
-            password = request.form.get('password')
-            
-            if verify_password(username, password):
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if verify_password(username, password):
                 # Login bem-sucedido
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
+            session['user_id'] = username
+            update_last_login(username)
+            return redirect(url_for('index'))
+        else:
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
@@ -2585,8 +2604,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-                with get_db() as conn:
-                    cursor = conn.cursor()
+        with get_db() as conn:
+            cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
