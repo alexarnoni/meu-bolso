@@ -1,5 +1,6 @@
 from flask import Blueprint, request, jsonify, session
 from models.database import get_db
+from datetime import datetime
 
 temas_bp = Blueprint('temas', __name__)
 
@@ -113,5 +114,5 @@ def api_aplicar_tema(id):
                 cores = {}
             
             return jsonify({'success': True, 'cores': cores})
-        except Exception as e:
-            return jsonify({'success': False, 'error': 'Erro ao aplicar tema'}), 500
+    except Exception as e:
+        return jsonify({'success': False, 'error': 'Erro ao aplicar tema'}), 500
