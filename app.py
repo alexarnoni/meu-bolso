@@ -13,6 +13,11 @@ from routes.contas import contas_bp
 from routes.usuarios import usuarios_bp
 from routes.resumo import resumo_bp
 from routes.metas import metas_bp
+from routes.orcamentos import orcamentos_bp
+from routes.transferencias import transferencias_bp
+from routes.temas import temas_bp
+from routes.relatorios import relatorios_bp
+from routes.alertas import alertas_bp
 
 app = Flask(__name__)
 
@@ -26,6 +31,11 @@ app.register_blueprint(contas_bp)
 app.register_blueprint(usuarios_bp)
 app.register_blueprint(resumo_bp)
 app.register_blueprint(metas_bp)
+app.register_blueprint(orcamentos_bp)
+app.register_blueprint(transferencias_bp)
+app.register_blueprint(temas_bp)
+app.register_blueprint(relatorios_bp)
+app.register_blueprint(alertas_bp)
 app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -75,6 +85,48 @@ def init_db():
                 categoria TEXT DEFAULT 'geral',
                 descricao TEXT,
                 ativa BOOLEAN DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS orcamentos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                categoria TEXT NOT NULL,
+                limite_mensal REAL NOT NULL,
+                mes INTEGER NOT NULL,
+                ano INTEGER NOT NULL,
+                ativo BOOLEAN DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transferencias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                conta_origem INTEGER NOT NULL,
+                conta_destino INTEGER NOT NULL,
+                valor REAL NOT NULL,
+                descricao TEXT,
+                data_transferencia DATE NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username),
+                FOREIGN KEY (conta_origem) REFERENCES contas (id),
+                FOREIGN KEY (conta_destino) REFERENCES contas (id)
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS temas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                nome TEXT NOT NULL,
+                cores TEXT NOT NULL,
+                ativo BOOLEAN DEFAULT 1,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
