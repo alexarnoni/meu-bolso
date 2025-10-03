@@ -1,0 +1,51 @@
+from flask import Blueprint, request, jsonify, session
+from models.database import get_db
+
+resumo_bp = Blueprint('resumo', __name__)
+
+@resumo_bp.route('/api/resumo')
+def api_resumo():
+    mes = request.args.get('mes', type=int)
+    ano = request.args.get('ano', type=int)
+    user_id = session.get('user_id')
+    
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        # Query base
+        query = '''
+            SELECT 
+                SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END) as receitas,
+                SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END) as despesas
+            FROM transacoes 
+            WHERE user_id = ?
+        '''
+        params = [user_id]
+        
+        if mes and ano:
+            query += ' AND mes = ? AND ano = ?'
+            params.extend([mes, ano])
+        
+        cursor.execute(query, params)
+        resultado = cursor.fetchone()
+        
+        receitas = float(resultado['receitas']) if resultado['receitas'] else 0.0
+        despesas = float(resultado['despesas']) if resultado['despesas'] else 0.0
+        economia = receitas - despesas
+        
+        # Buscar saldo das contas
+        cursor.execute('SELECT SUM(saldo_atual) as saldo FROM contas WHERE ativo = 1')
+        saldo_result = cursor.fetchone()
+        saldo = float(saldo_result['saldo']) if saldo_result['saldo'] else 0.0
+        
+        # Buscar contas para dashboard
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        contas = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify({
+        'receitas': receitas,
+        'despesas': despesas,
+        'economia': economia,
+        'saldo': saldo,
+        'contas': contas
+    })

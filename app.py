@@ -6,10 +6,24 @@ import hashlib
 import secrets
 import os
 
+# Importar blueprints
+from routes.graficos import graficos_bp
+from routes.transacoes import transacoes_bp
+from routes.contas import contas_bp
+from routes.usuarios import usuarios_bp
+from routes.resumo import resumo_bp
+
 app = Flask(__name__)
 
 # Configurações de segurança
 app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+
+# Registrar blueprints
+app.register_blueprint(graficos_bp)
+app.register_blueprint(transacoes_bp)
+app.register_blueprint(contas_bp)
+app.register_blueprint(usuarios_bp)
+app.register_blueprint(resumo_bp)
 app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -364,6 +378,7 @@ HTML_TEMPLATE = '''
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Controle de Finanças</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         .fade-in { animation: fadeIn 0.3s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
@@ -582,6 +597,35 @@ HTML_TEMPLATE = '''
                 <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
                     <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
                     <p id="saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                </div>
+            </div>
+
+            <!-- Gráficos -->
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                <!-- Gráfico de Gastos por Categoria -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-slate-800">📊 Gastos por Categoria</h3>
+                        <button onclick="toggleChartType('categoria')" class="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
+                            🔄 Alternar
+                        </button>
+                    </div>
+                    <div class="relative h-64">
+                        <canvas id="chartCategorias"></canvas>
+                    </div>
+                </div>
+
+                <!-- Gráfico de Comparativo Mensal -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-lg font-semibold text-slate-800">📈 Comparativo Mensal</h3>
+                        <button onclick="toggleChartType('mensal')" class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
+                            🔄 Alternar
+                        </button>
+                    </div>
+                    <div class="relative h-64">
+                        <canvas id="chartMensal"></canvas>
+                    </div>
                 </div>
             </div>
 
@@ -917,6 +961,10 @@ HTML_TEMPLATE = '''
             document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
             document.getElementById('totalEconomia').textContent = formatarMoeda(resumo.economia);
             document.getElementById('saldoAtual').textContent = formatarMoeda(resumo.saldo);
+
+            // Atualizar gráficos
+            criarGraficoCategorias();
+            criarGraficoMensal();
             
             // Atualizar dashboard de contas
             atualizarDashboardContas(resumo.contas);
@@ -1413,6 +1461,158 @@ HTML_TEMPLATE = '''
             await criarConta();
         });
 
+        // Variáveis globais para gráficos
+        let chartCategorias = null;
+        let chartMensal = null;
+        let chartTypeCategoria = 'pie';
+        let chartTypeMensal = 'bar';
+
+        // Função para alternar tipo de gráfico
+        function toggleChartType(tipo) {
+            if (tipo === 'categoria') {
+                chartTypeCategoria = chartTypeCategoria === 'pie' ? 'doughnut' : 'pie';
+                criarGraficoCategorias();
+            } else if (tipo === 'mensal') {
+                chartTypeMensal = chartTypeMensal === 'bar' ? 'line' : 'bar';
+                criarGraficoMensal();
+            }
+        }
+
+        // Função para criar gráfico de categorias
+        async function criarGraficoCategorias() {
+            const ctx = document.getElementById('chartCategorias').getContext('2d');
+            
+            // Destruir gráfico anterior se existir
+            if (chartCategorias) {
+                chartCategorias.destroy();
+            }
+
+            try {
+                const mes = document.getElementById('mesSelect').value;
+                const ano = document.getElementById('anoSelect').value;
+                
+                const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
+                const dados = await response.json();
+
+                const cores = [
+                    '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', 
+                    '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
+                ];
+
+                chartCategorias = new Chart(ctx, {
+                    type: chartTypeCategoria,
+                    data: {
+                        labels: dados.labels,
+                        datasets: [{
+                            data: dados.values,
+                            backgroundColor: cores.slice(0, dados.labels.length),
+                            borderColor: cores.slice(0, dados.labels.length),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 20,
+                                    usePointStyle: true
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const valor = context.parsed;
+                                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentual = ((valor / total) * 100).toFixed(1);
+                                        return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de categorias:', error);
+            }
+        }
+
+        // Função para criar gráfico mensal
+        async function criarGraficoMensal() {
+            const ctx = document.getElementById('chartMensal').getContext('2d');
+            
+            // Destruir gráfico anterior se existir
+            if (chartMensal) {
+                chartMensal.destroy();
+            }
+
+            try {
+                const ano = document.getElementById('anoSelect').value;
+                
+                const response = await fetch(`/api/graficos/mensal?ano=${ano}`);
+                const dados = await response.json();
+
+                chartMensal = new Chart(ctx, {
+                    type: chartTypeMensal,
+                    data: {
+                        labels: dados.labels,
+                        datasets: [
+                            {
+                                label: 'Receitas',
+                                data: dados.receitas,
+                                backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                                borderColor: '#10B981',
+                                borderWidth: 2,
+                                tension: 0.4
+                            },
+                            {
+                                label: 'Despesas',
+                                data: dados.despesas,
+                                backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                                borderColor: '#EF4444',
+                                borderWidth: 2,
+                                tension: 0.4
+                            }
+                        ]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'top',
+                                labels: {
+                                    padding: 20,
+                                    usePointStyle: true
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        return `${context.dataset.label}: R$ ${context.parsed.y.toFixed(2)}`;
+                                    }
+                                }
+                            }
+                        },
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    callback: function(value) {
+                                        return 'R$ ' + value.toFixed(2);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Erro ao carregar gráfico mensal:', error);
+            }
+        }
+
         // Carregar dados ao iniciar
         carregarDados();
     </script>
@@ -1507,127 +1707,8 @@ def logout():
 def index():
     return render_template_string(HTML_TEMPLATE)
 
-@app.route('/api/resumo')
-@login_required
-def api_resumo():
-    mes = request.args.get('mes', type=int)
-    ano = request.args.get('ano', type=int)
-    user_id = session.get('user_id')
-    return jsonify(calcular_resumo(mes, ano, user_id))
 
-@app.route('/api/transacoes', methods=['GET', 'POST'])
-@login_required
-def api_transacoes():
-    if request.method == 'POST':
-        dados = request.json
-        
-        with get_db() as conn:
-            cursor = conn.cursor()
-            
-            user_id = session.get('user_id')
-            
-            if dados.get('is_parcelamento', False):
-                # Criar parcelamento
-                import uuid
-                parcela_id = str(uuid.uuid4())
-                total_parcelas = dados['total_parcelas']
-                valor_parcela = dados['valor_total'] / total_parcelas
-                
-                for i in range(total_parcelas):
-                    # Calcular mês/ano da parcela
-                    mes_parcela = dados['mes'] + i
-                    ano_parcela = dados['ano']
-                    
-                    # Ajustar ano se passar de dezembro
-                    while mes_parcela > 12:
-                        mes_parcela -= 12
-                        ano_parcela += 1
-                    
-                    cursor.execute('''
-                        INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago, 
-                                              is_parcelamento, parcela_atual, total_parcelas, parcela_id, valor_original)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    ''', (
-                        user_id,
-                        dados['tipo'],
-                        f"{dados['descricao']} ({i+1}/{total_parcelas})",
-                        valor_parcela,
-                        dados['categoria'],
-                        dados['conta_id'],
-                        mes_parcela,
-                        ano_parcela,
-                        dados['pago'],
-                        True,
-                        i + 1,
-                        total_parcelas,
-                        parcela_id,
-                        dados['valor_total']
-                    ))
-            else:
-                # Transação normal
-                cursor.execute('''
-                    INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ''', (
-                    user_id,
-                    dados['tipo'],
-                    dados['descricao'],
-                    dados['valor'],
-                    dados['categoria'],
-                    dados['conta_id'],
-                    dados['mes'],
-                    dados['ano'],
-                    dados['pago']
-                ))
-        
-        return jsonify({'success': True})
-    
-    # GET - buscar transações
-    mes = request.args.get('mes', type=int)
-    ano = request.args.get('ano', type=int)
-    user_id = session.get('user_id')
-    
-    with get_db() as conn:
-        cursor = conn.cursor()
-        
-        query = '''
-            SELECT t.*, c.nome as conta_nome, c.cor as conta_cor 
-            FROM transacoes t 
-            LEFT JOIN contas c ON t.conta_id = c.id 
-            WHERE t.user_id = ?
-        '''
-        params = [user_id]
-        
-        if mes and ano:
-            query += ' AND t.mes = ? AND t.ano = ?'
-            params.extend([mes, ano])
-        
-        query += ' ORDER BY t.criado_em DESC'
-        
-        cursor.execute(query, params)
-        transacoes = [dict(row) for row in cursor.fetchall()]
-    
-    return jsonify(transacoes)
 
-@app.route('/api/transacoes/<int:id>', methods=['DELETE'])
-@login_required
-def api_deletar_transacao(id):
-    user_id = session.get('user_id')
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('DELETE FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
-    
-    return jsonify({'success': True})
-
-@app.route('/api/transacoes/<int:id>/toggle', methods=['POST'])
-@login_required
-def api_toggle_transacao(id):
-    user_id = session.get('user_id')
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ? AND user_id = ?', (id, user_id))
-    
-    return jsonify({'success': True})
 
 @app.route('/api/categorias', methods=['GET', 'POST'])
 @login_required
@@ -1808,6 +1889,7 @@ def api_deletar_conta(id):
         cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
     
     return jsonify({'success': True})
+
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=80, debug=False)

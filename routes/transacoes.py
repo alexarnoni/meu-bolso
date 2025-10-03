@@ -1,0 +1,115 @@
+from flask import Blueprint, request, jsonify, session
+from models.database import get_db
+import uuid
+
+transacoes_bp = Blueprint('transacoes', __name__)
+
+@transacoes_bp.route('/api/transacoes', methods=['GET', 'POST'])
+def api_transacoes():
+    if request.method == 'POST':
+        dados = request.json
+        
+        with get_db() as conn:
+            cursor = conn.cursor()
+            
+            user_id = session.get('user_id')
+            
+            if dados.get('is_parcelamento', False):
+                # Criar parcelamento
+                parcela_id = str(uuid.uuid4())
+                total_parcelas = dados['total_parcelas']
+                valor_parcela = dados['valor_total'] / total_parcelas
+                
+                for i in range(total_parcelas):
+                    # Calcular mês/ano da parcela
+                    mes_parcela = dados['mes'] + i
+                    ano_parcela = dados['ano']
+                    
+                    # Ajustar ano se passar de dezembro
+                    while mes_parcela > 12:
+                        mes_parcela -= 12
+                        ano_parcela += 1
+                    
+                    cursor.execute('''
+                        INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago, 
+                                             is_parcelamento, parcela_atual, total_parcelas, parcela_id, valor_original)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (
+                        user_id,
+                        dados['tipo'],
+                        f"{dados['descricao']} ({i+1}/{total_parcelas})",
+                        valor_parcela,
+                        dados['categoria'],
+                        dados['conta_id'],
+                        mes_parcela,
+                        ano_parcela,
+                        dados['pago'],
+                        True,
+                        i + 1,
+                        total_parcelas,
+                        parcela_id,
+                        dados['valor_total']
+                    ))
+            else:
+                # Transação normal
+                cursor.execute('''
+                    INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    user_id,
+                    dados['tipo'],
+                    dados['descricao'],
+                    dados['valor'],
+                    dados['categoria'],
+                    dados['conta_id'],
+                    dados['mes'],
+                    dados['ano'],
+                    dados['pago']
+                ))
+        
+        return jsonify({'success': True})
+    
+    # GET - buscar transações
+    mes = request.args.get('mes', type=int)
+    ano = request.args.get('ano', type=int)
+    user_id = session.get('user_id')
+    
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        query = '''
+            SELECT t.*, c.nome as conta_nome, c.cor as conta_cor 
+            FROM transacoes t 
+            LEFT JOIN contas c ON t.conta_id = c.id 
+            WHERE t.user_id = ?
+        '''
+        params = [user_id]
+        
+        if mes and ano:
+            query += ' AND t.mes = ? AND t.ano = ?'
+            params.extend([mes, ano])
+        
+        query += ' ORDER BY t.criado_em DESC'
+        
+        cursor.execute(query, params)
+        transacoes = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify(transacoes)
+
+@transacoes_bp.route('/api/transacoes/<int:id>', methods=['DELETE'])
+def api_deletar_transacao(id):
+    user_id = session.get('user_id')
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('DELETE FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
+    
+    return jsonify({'success': True})
+
+@transacoes_bp.route('/api/transacoes/<int:id>/toggle', methods=['POST'])
+def api_toggle_transacao(id):
+    user_id = session.get('user_id')
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ? AND user_id = ?', (id, user_id))
+    
+    return jsonify({'success': True})
