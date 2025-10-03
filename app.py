@@ -369,6 +369,9 @@ HTML_TEMPLATE = '''
                     <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
                         🌙 Modo Noturno
                     </button>
+                    <button onclick="abrirModalUsuarios()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                        👥 Usuários
+                    </button>
                     <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         🔐 Alterar Senha
                     </button>
@@ -666,6 +669,58 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
+    <!-- Modal para gerenciar usuários -->
+    <div id="modalUsuarios" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-800">👥 Gerenciar Usuários</h2>
+                        <button onclick="fecharModalUsuarios()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                    </div>
+                    
+                    <!-- Formulário para criar usuário -->
+                    <div class="mb-6 p-4 bg-slate-50 rounded-lg">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Criar Novo Usuário</h3>
+                        <form id="formUsuario" class="space-y-4">
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Nome de Usuário</label>
+                                    <input type="text" id="novoUsername" required 
+                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Senha</label>
+                                    <input type="password" id="novaSenhaUsuario" required minlength="6"
+                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                </div>
+                            </div>
+                            <div id="erroUsuario" class="hidden text-red-600 text-sm"></div>
+                            <div id="sucessoUsuario" class="hidden text-green-600 text-sm"></div>
+                            <button type="submit" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                                ➕ Criar Usuário
+                            </button>
+                        </form>
+                    </div>
+                    
+                    <!-- Lista de usuários -->
+                    <div>
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">👥 Usuários Existentes</h3>
+                        <div id="listaUsuarios" class="space-y-2">
+                            <!-- Será preenchido via JS -->
+                        </div>
+                    </div>
+                    
+                    <div class="flex gap-4 mt-6">
+                        <button onclick="fecharModalUsuarios()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                            Fechar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Inicializar mês/ano atual
         const hoje = new Date();
@@ -945,6 +1000,100 @@ HTML_TEMPLATE = '''
             document.getElementById('modalSenha').classList.add('hidden');
         }
 
+        // Funções do modal de usuários
+        function abrirModalUsuarios() {
+            document.getElementById('modalUsuarios').classList.remove('hidden');
+            document.getElementById('formUsuario').reset();
+            document.getElementById('erroUsuario').classList.add('hidden');
+            document.getElementById('sucessoUsuario').classList.add('hidden');
+            carregarUsuarios();
+        }
+
+        function fecharModalUsuarios() {
+            document.getElementById('modalUsuarios').classList.add('hidden');
+        }
+
+        async function carregarUsuarios() {
+            try {
+                const response = await fetch('/api/usuarios');
+                const usuarios = await response.json();
+                
+                const container = document.getElementById('listaUsuarios');
+                container.innerHTML = usuarios.map(user => `
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                        <div>
+                            <span class="font-semibold text-slate-800">${user.username}</span>
+                            <span class="text-sm text-slate-600 ml-2">${user.ativo ? '✅ Ativo' : '❌ Inativo'}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="toggleUsuario(${user.id})" class="px-3 py-1 ${user.ativo ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded text-sm">
+                                ${user.ativo ? 'Desativar' : 'Ativar'}
+                            </button>
+                            <button onclick="deletarUsuario(${user.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Erro ao carregar usuários:', error);
+            }
+        }
+
+        async function criarUsuario() {
+            const username = document.getElementById('novoUsername').value.trim();
+            const senha = document.getElementById('novaSenhaUsuario').value;
+            
+            if (!username || !senha) {
+                document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
+                document.getElementById('erroUsuario').classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/usuarios', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ username, senha })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
+                    document.getElementById('sucessoUsuario').classList.remove('hidden');
+                    document.getElementById('formUsuario').reset();
+                    carregarUsuarios();
+                } else {
+                    document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
+                    document.getElementById('erroUsuario').classList.remove('hidden');
+                }
+            } catch (error) {
+                document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
+                document.getElementById('erroUsuario').classList.remove('hidden');
+            }
+        }
+
+        async function toggleUsuario(id) {
+            try {
+                await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
+                carregarUsuarios();
+            } catch (error) {
+                alert('Erro ao alterar status do usuário');
+            }
+        }
+
+        async function deletarUsuario(id) {
+            if (confirm('Tem certeza que deseja deletar este usuário?')) {
+                try {
+                    await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+                    carregarUsuarios();
+                } catch (error) {
+                    alert('Erro ao deletar usuário');
+                }
+            }
+        }
+
         async function alterarSenha() {
             const senhaAtual = document.getElementById('senhaAtual').value;
             const novaSenha = document.getElementById('novaSenha').value;
@@ -1039,9 +1188,32 @@ HTML_TEMPLATE = '''
             }
         });
 
+        // Event listener para formulário de usuário
+        document.getElementById('formUsuario').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await criarUsuario();
+        });
+
         // Carregar dados ao iniciar
         carregarDados();
     </script>
+    
+    <!-- Rodapé Profissional -->
+    <footer class="mt-12 py-8 border-t border-slate-200 dark-mode:border-slate-600">
+        <div class="container mx-auto px-4 text-center">
+            <div class="flex flex-col md:flex-row items-center justify-between gap-4">
+                <div class="text-slate-600 dark-mode:text-slate-400">
+                    <p class="text-sm">© 2025 Meu Bolso - Sistema de Controle Financeiro</p>
+                    <p class="text-xs mt-1">Desenvolvido com ❤️ por <strong>Alexandre Arnoni</strong></p>
+                </div>
+                <div class="flex items-center gap-4 text-sm text-slate-500 dark-mode:text-slate-400">
+                    <span>🔒 Conexão segura</span>
+                    <span>📱 Responsivo</span>
+                    <span>⚡ Performance otimizada</span>
+                </div>
+            </div>
+        </div>
+    </footer>
 </body>
 </html>
 '''
@@ -1274,6 +1446,64 @@ def api_change_password():
                       (password_hash, salt, username))
     
     return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
+
+@app.route('/api/usuarios', methods=['GET', 'POST'])
+@login_required
+def api_usuarios():
+    if request.method == 'POST':
+        dados = request.json
+        username = dados.get('username')
+        senha = dados.get('senha')
+        
+        if not username or not senha:
+            return jsonify({'success': False, 'error': 'Username e senha são obrigatórios'}), 400
+        
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+                
+                # Verificar se usuário já existe
+                cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Usuário já existe'}), 400
+                
+                # Criar novo usuário
+                salt = secrets.token_hex(16)
+                password_hash = hash_password(senha, salt)
+                cursor.execute('''
+                    INSERT INTO usuarios (username, password_hash, salt)
+                    VALUES (?, ?, ?)
+                ''', (username, password_hash, salt))
+                
+            return jsonify({'success': True, 'message': 'Usuário criado com sucesso!'})
+        except Exception as e:
+            return jsonify({'success': False, 'error': 'Erro ao criar usuário'}), 500
+    
+    # GET - listar usuários
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT id, username, ativo, criado_em FROM usuarios ORDER BY username')
+        usuarios = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify(usuarios)
+
+@app.route('/api/usuarios/<int:id>', methods=['DELETE'])
+@login_required
+def api_deletar_usuario(id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('DELETE FROM usuarios WHERE id = ?', (id,))
+    
+    return jsonify({'success': True})
+
+@app.route('/api/usuarios/<int:id>/toggle', methods=['POST'])
+@login_required
+def api_toggle_usuario(id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('UPDATE usuarios SET ativo = NOT ativo WHERE id = ?', (id,))
+    
+    return jsonify({'success': True})
 
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=80, debug=False)
