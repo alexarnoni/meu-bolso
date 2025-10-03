@@ -278,8 +278,12 @@ def init_db():
 init_db()
 
 # Funções de autenticação
-def hash_password(password, salt):
-    return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
+def hash_password(password, salt=None):
+    """Hash da senha usando SHA-256 com salt"""
+    if salt is None:
+        salt = secrets.token_hex(16)
+    password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+    return f"{salt}:{password_hash}"
 
 def verify_password(username, password):
     """Verifica se a senha está correta"""

@@ -66,10 +66,10 @@ def api_change_password():
         cursor = conn.cursor()
         
         # Verificar senha atual
-        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ?', (user_id,))
+        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ?', (user_id,))
         user = cursor.fetchone()
         
-        if not user or not verify_password(user_id, senha_atual):
+        if not user or not verify_password(senha_atual, user['password_hash']):
             return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 400
         
         # Atualizar senha
