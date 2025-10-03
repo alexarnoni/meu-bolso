@@ -100,6 +100,12 @@ def init_db():
                 ano INTEGER NOT NULL,
                 pago BOOLEAN NOT NULL DEFAULT 0,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                -- Campos para parcelamentos
+                is_parcelamento BOOLEAN NOT NULL DEFAULT 0,
+                parcela_atual INTEGER DEFAULT 1,
+                total_parcelas INTEGER DEFAULT 1,
+                parcela_id TEXT, -- ID único para agrupar parcelas
+                valor_original REAL, -- Valor total original
                 FOREIGN KEY (categoria) REFERENCES categorias(nome),
                 FOREIGN KEY (conta_id) REFERENCES contas(id),
                 FOREIGN KEY (conta_destino_id) REFERENCES contas(id)
@@ -301,6 +307,53 @@ HTML_TEMPLATE = '''
     <style>
         .fade-in { animation: fadeIn 0.3s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        /* Modo Noturno */
+        .dark-mode {
+            background: linear-gradient(to bottom right, #1e293b, #334155) !important;
+            color: #e2e8f0 !important;
+        }
+        
+        .dark-mode .bg-white {
+            background-color: #1e293b !important;
+            border-color: #334155 !important;
+        }
+        
+        .dark-mode .text-slate-800 {
+            color: #e2e8f0 !important;
+        }
+        
+        .dark-mode .text-slate-600 {
+            color: #94a3b8 !important;
+        }
+        
+        .dark-mode .border-slate-300 {
+            border-color: #475569 !important;
+        }
+        
+        .dark-mode .bg-slate-50 {
+            background-color: #334155 !important;
+        }
+        
+        .dark-mode .bg-green-50 {
+            background-color: #064e3b !important;
+        }
+        
+        .dark-mode .bg-red-50 {
+            background-color: #7f1d1d !important;
+        }
+        
+        .dark-mode .bg-blue-50 {
+            background-color: #1e3a8a !important;
+        }
+        
+        .dark-mode .bg-purple-50 {
+            background-color: #581c87 !important;
+        }
+        
+        .dark-mode .bg-amber-50 {
+            background-color: #78350f !important;
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen">
@@ -313,6 +366,9 @@ HTML_TEMPLATE = '''
                     <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
                         <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
                     </div>
+                    <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
+                        🌙 Modo Noturno
+                    </button>
                     <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         🔐 Alterar Senha
                     </button>
@@ -474,6 +530,22 @@ HTML_TEMPLATE = '''
                         <label for="pago" class="ml-2 text-sm text-slate-700">✅ Já foi pago</label>
                     </div>
 
+                    <div class="flex items-center">
+                        <input type="checkbox" id="is_parcelamento" class="w-4 h-4 text-blue-600">
+                        <label for="is_parcelamento" class="ml-2 text-sm text-slate-700">📅 É parcelamento</label>
+                    </div>
+
+                    <div id="parcelamento_fields" class="hidden space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Total de Parcelas</label>
+                            <input type="number" id="total_parcelas" min="2" max="60" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none" placeholder="Ex: 12">
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Valor Total (R$)</label>
+                            <input type="number" id="valor_total" step="0.01" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none" placeholder="Ex: 1200.00">
+                        </div>
+                    </div>
+
                     <button type="submit" class="w-full px-4 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold transition-colors">
                         Adicionar Transação
                     </button>
@@ -599,6 +671,39 @@ HTML_TEMPLATE = '''
         const hoje = new Date();
         document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
         document.getElementById('anoTransacao').value = hoje.getFullYear();
+
+        // Inicializar modo noturno
+        const darkMode = localStorage.getItem('darkMode') === 'true';
+        if (darkMode) {
+            document.body.classList.add('dark-mode');
+            document.getElementById('darkModeToggle').innerHTML = '☀️ Modo Claro';
+        }
+
+        // Toggle modo noturno
+        function toggleDarkMode() {
+            const body = document.body;
+            const toggle = document.getElementById('darkModeToggle');
+            
+            if (body.classList.contains('dark-mode')) {
+                body.classList.remove('dark-mode');
+                toggle.innerHTML = '🌙 Modo Noturno';
+                localStorage.setItem('darkMode', 'false');
+            } else {
+                body.classList.add('dark-mode');
+                toggle.innerHTML = '☀️ Modo Claro';
+                localStorage.setItem('darkMode', 'true');
+            }
+        }
+
+        // Toggle campos de parcelamento
+        document.getElementById('is_parcelamento').addEventListener('change', function() {
+            const parcelamentoFields = document.getElementById('parcelamento_fields');
+            if (this.checked) {
+                parcelamentoFields.classList.remove('hidden');
+            } else {
+                parcelamentoFields.classList.add('hidden');
+            }
+        });
 
         // Carregar dados
         async function carregarDados() {
@@ -759,6 +864,7 @@ HTML_TEMPLATE = '''
                             <span class="font-semibold text-slate-800">${t.descricao}</span>
                             <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full">${t.categoria}</span>
                             <span class="text-xs px-2 py-1 rounded-full text-white" style="background-color: ${t.conta_cor || '#6B7280'}">${t.conta_nome || 'N/A'}</span>
+                            ${t.is_parcelamento ? `<span class="text-xs px-2 py-1 bg-blue-200 text-blue-700 rounded-full">📅 ${t.parcela_atual}/${t.total_parcelas}</span>` : ''}
                         </div>
                         <p class="text-sm text-slate-600">📅 ${t.mes}/${t.ano}</p>
                     </div>
@@ -900,6 +1006,7 @@ HTML_TEMPLATE = '''
         document.getElementById('formTransacao').addEventListener('submit', async (e) => {
             e.preventDefault();
             
+            const isParcelamento = document.getElementById('is_parcelamento').checked;
             const dados = {
                 tipo: document.getElementById('tipo').value,
                 descricao: document.getElementById('descricao').value.trim(),
@@ -908,7 +1015,10 @@ HTML_TEMPLATE = '''
                 conta_id: parseInt(document.getElementById('conta').value),
                 pago: document.getElementById('pago').checked,
                 mes: parseInt(document.getElementById('mesTransacao').value),
-                ano: parseInt(document.getElementById('anoTransacao').value)
+                ano: parseInt(document.getElementById('anoTransacao').value),
+                is_parcelamento: isParcelamento,
+                total_parcelas: isParcelamento ? parseInt(document.getElementById('total_parcelas').value) : 1,
+                valor_total: isParcelamento ? parseFloat(document.getElementById('valor_total').value) : parseFloat(document.getElementById('valor').value)
             };
             
             const res = await fetch('/api/transacoes', {
@@ -922,6 +1032,7 @@ HTML_TEMPLATE = '''
                 document.getElementById('formTransacao').reset();
                 document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
                 document.getElementById('anoTransacao').value = hoje.getFullYear();
+                document.getElementById('parcelamento_fields').classList.add('hidden');
                 carregarDados();
             } else {
                 alert('Erro ao adicionar transação!');
@@ -975,19 +1086,58 @@ def api_transacoes():
         
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute('''
-                INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (
-                dados['tipo'],
-                dados['descricao'],
-                dados['valor'],
-                dados['categoria'],
-                dados['conta_id'],
-                dados['mes'],
-                dados['ano'],
-                dados['pago']
-            ))
+            
+            if dados.get('is_parcelamento', False):
+                # Criar parcelamento
+                import uuid
+                parcela_id = str(uuid.uuid4())
+                total_parcelas = dados['total_parcelas']
+                valor_parcela = dados['valor_total'] / total_parcelas
+                
+                for i in range(total_parcelas):
+                    # Calcular mês/ano da parcela
+                    mes_parcela = dados['mes'] + i
+                    ano_parcela = dados['ano']
+                    
+                    # Ajustar ano se passar de dezembro
+                    while mes_parcela > 12:
+                        mes_parcela -= 12
+                        ano_parcela += 1
+                    
+                    cursor.execute('''
+                        INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago, 
+                                              is_parcelamento, parcela_atual, total_parcelas, parcela_id, valor_original)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    ''', (
+                        dados['tipo'],
+                        f"{dados['descricao']} ({i+1}/{total_parcelas})",
+                        valor_parcela,
+                        dados['categoria'],
+                        dados['conta_id'],
+                        mes_parcela,
+                        ano_parcela,
+                        dados['pago'],
+                        True,
+                        i + 1,
+                        total_parcelas,
+                        parcela_id,
+                        dados['valor_total']
+                    ))
+            else:
+                # Transação normal
+                cursor.execute('''
+                    INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ''', (
+                    dados['tipo'],
+                    dados['descricao'],
+                    dados['valor'],
+                    dados['categoria'],
+                    dados['conta_id'],
+                    dados['mes'],
+                    dados['ano'],
+                    dados['pago']
+                ))
         
         return jsonify({'success': True})
     
