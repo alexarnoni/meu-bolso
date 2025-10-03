@@ -523,6 +523,9 @@ HTML_TEMPLATE = '''
                     <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
                         🌙 Modo Noturno
                     </button>
+                    <button onclick="abrirModalContas()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm">
+                        🏦 Contas
+                    </button>
                     <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         🔐 Alterar Senha
                     </button>
@@ -820,50 +823,65 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
-    <!-- Modal para gerenciar usuários -->
-    <div id="modalUsuarios" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+    <!-- Modal para gerenciar contas -->
+    <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
         <div class="flex items-center justify-center min-h-screen p-4">
             <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-6">
-                        <h2 class="text-2xl font-bold text-slate-800">👥 Gerenciar Usuários</h2>
-                        <button onclick="fecharModalUsuarios()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                        <h2 class="text-2xl font-bold text-slate-800">🏦 Gerenciar Contas</h2>
+                        <button onclick="fecharModalContas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
                     </div>
                     
-                    <!-- Formulário para criar usuário -->
+                    <!-- Formulário para criar conta -->
                     <div class="mb-6 p-4 bg-slate-50 rounded-lg">
-                        <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Criar Novo Usuário</h3>
-                        <form id="formUsuario" class="space-y-4">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Adicionar Nova Conta</h3>
+                        <form id="formConta" class="space-y-4">
                             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Nome de Usuário</label>
-                                    <input type="text" id="novoUsername" required 
-                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Nome da Conta</label>
+                                    <input type="text" id="nomeConta" required 
+                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                           placeholder="Ex: Nubank, Itaú, Caixa...">
                                 </div>
                                 <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Senha</label>
-                                    <input type="password" id="novaSenhaUsuario" required minlength="6"
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Saldo Inicial (R$)</label>
+                                    <input type="number" id="saldoInicial" step="0.01" value="0.00"
                                            class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
                                 </div>
                             </div>
-                            <div id="erroUsuario" class="hidden text-red-600 text-sm"></div>
-                            <div id="sucessoUsuario" class="hidden text-green-600 text-sm"></div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Cor da Conta</label>
+                                <div class="flex gap-2 flex-wrap">
+                                    <button type="button" onclick="selecionarCor('#3B82F6')" class="w-8 h-8 rounded-full bg-blue-500 border-2 border-blue-700"></button>
+                                    <button type="button" onclick="selecionarCor('#10B981')" class="w-8 h-8 rounded-full bg-green-500 border-2 border-green-700"></button>
+                                    <button type="button" onclick="selecionarCor('#F59E0B')" class="w-8 h-8 rounded-full bg-yellow-500 border-2 border-yellow-700"></button>
+                                    <button type="button" onclick="selecionarCor('#EF4444')" class="w-8 h-8 rounded-full bg-red-500 border-2 border-red-700"></button>
+                                    <button type="button" onclick="selecionarCor('#8B5CF6')" class="w-8 h-8 rounded-full bg-purple-500 border-2 border-purple-700"></button>
+                                    <button type="button" onclick="selecionarCor('#F97316')" class="w-8 h-8 rounded-full bg-orange-500 border-2 border-orange-700"></button>
+                                    <button type="button" onclick="selecionarCor('#06B6D4')" class="w-8 h-8 rounded-full bg-cyan-500 border-2 border-cyan-700"></button>
+                                    <button type="button" onclick="selecionarCor('#EC4899')" class="w-8 h-8 rounded-full bg-pink-500 border-2 border-pink-700"></button>
+                                </div>
+                                <input type="hidden" id="corConta" value="#3B82F6">
+                            </div>
+                            <div id="erroConta" class="hidden text-red-600 text-sm"></div>
+                            <div id="sucessoConta" class="hidden text-green-600 text-sm"></div>
                             <button type="submit" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
-                                ➕ Criar Usuário
+                                ➕ Adicionar Conta
                             </button>
                         </form>
                     </div>
                     
-                    <!-- Lista de usuários -->
+                    <!-- Lista de contas -->
                     <div>
-                        <h3 class="text-lg font-semibold text-slate-800 mb-4">👥 Usuários Existentes</h3>
-                        <div id="listaUsuarios" class="space-y-2">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">🏦 Suas Contas</h3>
+                        <div id="listaContas" class="space-y-2">
                             <!-- Será preenchido via JS -->
                         </div>
                     </div>
                     
                     <div class="flex gap-4 mt-6">
-                        <button onclick="fecharModalUsuarios()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                        <button onclick="fecharModalContas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
                             Fechar
                         </button>
                     </div>
@@ -1151,17 +1169,105 @@ HTML_TEMPLATE = '''
             document.getElementById('modalSenha').classList.add('hidden');
         }
 
-        // Funções do modal de usuários
-        function abrirModalUsuarios() {
-            document.getElementById('modalUsuarios').classList.remove('hidden');
-            document.getElementById('formUsuario').reset();
-            document.getElementById('erroUsuario').classList.add('hidden');
-            document.getElementById('sucessoUsuario').classList.add('hidden');
-            carregarUsuarios();
+        // Funções do modal de contas
+        function abrirModalContas() {
+            document.getElementById('modalContas').classList.remove('hidden');
+            document.getElementById('formConta').reset();
+            document.getElementById('erroConta').classList.add('hidden');
+            document.getElementById('sucessoConta').classList.add('hidden');
+            carregarContas();
         }
 
-        function fecharModalUsuarios() {
-            document.getElementById('modalUsuarios').classList.add('hidden');
+        function fecharModalContas() {
+            document.getElementById('modalContas').classList.add('hidden');
+        }
+
+        function selecionarCor(cor) {
+            document.getElementById('corConta').value = cor;
+            // Remover seleção anterior
+            document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
+                btn.classList.remove('ring-4', 'ring-offset-2');
+            });
+            // Adicionar seleção atual
+            event.target.classList.add('ring-4', 'ring-offset-2');
+        }
+
+        async function carregarContas() {
+            try {
+                const response = await fetch('/api/contas');
+                const contas = await response.json();
+                
+                const container = document.getElementById('listaContas');
+                container.innerHTML = contas.map(conta => `
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                            <div>
+                                <span class="font-semibold text-slate-800">${conta.nome}</span>
+                                <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                            </div>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                ✏️
+                            </button>
+                            <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Erro ao carregar contas:', error);
+            }
+        }
+
+        async function criarConta() {
+            const nome = document.getElementById('nomeConta').value.trim();
+            const saldo = parseFloat(document.getElementById('saldoInicial').value) || 0;
+            const cor = document.getElementById('corConta').value;
+            
+            if (!nome) {
+                document.getElementById('erroConta').textContent = 'Nome da conta é obrigatório';
+                document.getElementById('erroConta').classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/contas', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ nome, saldo_atual: saldo, cor })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
+                    document.getElementById('sucessoConta').classList.remove('hidden');
+                    document.getElementById('formConta').reset();
+                    carregarContas();
+                    carregarDados(); // Atualizar resumo
+                } else {
+                    document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
+                    document.getElementById('erroConta').classList.remove('hidden');
+                }
+            } catch (error) {
+                document.getElementById('erroConta').textContent = 'Erro ao criar conta';
+                document.getElementById('erroConta').classList.remove('hidden');
+            }
+        }
+
+        async function deletarConta(id) {
+            if (confirm('Tem certeza que deseja deletar esta conta?')) {
+                try {
+                    await fetch(`/api/contas/${id}`, { method: 'DELETE' });
+                    carregarContas();
+                    carregarDados(); // Atualizar resumo
+                } catch (error) {
+                    alert('Erro ao deletar conta');
+                }
+            }
         }
 
         async function carregarUsuarios() {
@@ -1339,10 +1445,10 @@ HTML_TEMPLATE = '''
             }
         });
 
-        // Event listener para formulário de usuário
-        document.getElementById('formUsuario').addEventListener('submit', async (e) => {
+        // Event listener para formulário de contas
+        document.getElementById('formConta').addEventListener('submit', async (e) => {
             e.preventDefault();
-            await criarUsuario();
+            await criarConta();
         });
 
         // Carregar dados ao iniciar
@@ -1706,6 +1812,47 @@ def api_toggle_usuario(id):
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('UPDATE usuarios SET ativo = NOT ativo WHERE id = ?', (id,))
+    
+    return jsonify({'success': True})
+
+@app.route('/api/contas', methods=['GET', 'POST'])
+@login_required
+def api_contas():
+    if request.method == 'POST':
+        dados = request.json
+        nome = dados.get('nome')
+        saldo_atual = dados.get('saldo_atual', 0.0)
+        cor = dados.get('cor', '#3B82F6')
+        
+        if not nome:
+            return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
+        
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute('''
+                    INSERT INTO contas (nome, saldo_atual, cor)
+                    VALUES (?, ?, ?)
+                ''', (nome, saldo_atual, cor))
+                
+            return jsonify({'success': True, 'message': 'Conta criada com sucesso!'})
+        except Exception as e:
+            return jsonify({'success': False, 'error': 'Erro ao criar conta'}), 500
+    
+    # GET - listar contas
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('SELECT id, nome, saldo_atual, cor, ativo FROM contas WHERE ativo = 1 ORDER BY nome')
+        contas = [dict(row) for row in cursor.fetchall()]
+    
+    return jsonify(contas)
+
+@app.route('/api/contas/<int:id>', methods=['DELETE'])
+@login_required
+def api_deletar_conta(id):
+    with get_db() as conn:
+        cursor = conn.cursor()
+        cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
     
     return jsonify({'success': True})
 
