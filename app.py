@@ -90,6 +90,7 @@ def init_db():
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS transacoes (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL, -- SEGREGAÇÃO POR USUÁRIO
                 tipo TEXT NOT NULL CHECK(tipo IN ('receita', 'despesa', 'transferencia')),
                 descricao TEXT NOT NULL,
                 valor REAL NOT NULL,
@@ -108,7 +109,8 @@ def init_db():
                 valor_original REAL, -- Valor total original
                 FOREIGN KEY (categoria) REFERENCES categorias(nome),
                 FOREIGN KEY (conta_id) REFERENCES contas(id),
-                FOREIGN KEY (conta_destino_id) REFERENCES contas(id)
+                FOREIGN KEY (conta_destino_id) REFERENCES contas(id),
+                FOREIGN KEY (user_id) REFERENCES usuarios(username)
             )
         ''')
         
@@ -189,7 +191,7 @@ def update_last_login(username):
         cursor = conn.cursor()
         cursor.execute('UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = ?', (username,))
 
-def calcular_resumo(mes=None, ano=None):
+def calcular_resumo(mes=None, ano=None, user_id=None):
     with get_db() as conn:
         cursor = conn.cursor()
         
@@ -197,13 +199,13 @@ def calcular_resumo(mes=None, ano=None):
         cursor.execute('SELECT valor FROM config WHERE chave = ?', ('saldo_inicial',))
         saldo_inicial = cursor.fetchone()['valor']
         
-        # Query base
+        # Query base com filtro por usuário
         query = '''
             SELECT tipo, SUM(valor) as total 
             FROM transacoes 
-            WHERE 1=1
+            WHERE user_id = ?
         '''
-        params = []
+        params = [user_id]
         
         # Filtrar por mês/ano se especificado
         if mes and ano:
@@ -1452,7 +1454,8 @@ def index():
 def api_resumo():
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)
-    return jsonify(calcular_resumo(mes, ano))
+    user_id = session.get('user_id')
+    return jsonify(calcular_resumo(mes, ano, user_id))
 
 @app.route('/api/transacoes', methods=['GET', 'POST'])
 @login_required
@@ -1462,6 +1465,8 @@ def api_transacoes():
         
         with get_db() as conn:
             cursor = conn.cursor()
+            
+            user_id = session.get('user_id')
             
             if dados.get('is_parcelamento', False):
                 # Criar parcelamento
@@ -1481,10 +1486,11 @@ def api_transacoes():
                         ano_parcela += 1
                     
                     cursor.execute('''
-                        INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago, 
+                        INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago, 
                                               is_parcelamento, parcela_atual, total_parcelas, parcela_id, valor_original)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ''', (
+                        user_id,
                         dados['tipo'],
                         f"{dados['descricao']} ({i+1}/{total_parcelas})",
                         valor_parcela,
@@ -1502,9 +1508,10 @@ def api_transacoes():
             else:
                 # Transação normal
                 cursor.execute('''
-                    INSERT INTO transacoes (tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    INSERT INTO transacoes (user_id, tipo, descricao, valor, categoria, conta_id, mes, ano, pago)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ''', (
+                    user_id,
                     dados['tipo'],
                     dados['descricao'],
                     dados['valor'],
@@ -1520,6 +1527,7 @@ def api_transacoes():
     # GET - buscar transações
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)
+    user_id = session.get('user_id')
     
     with get_db() as conn:
         cursor = conn.cursor()
@@ -1528,9 +1536,9 @@ def api_transacoes():
             SELECT t.*, c.nome as conta_nome, c.cor as conta_cor 
             FROM transacoes t 
             LEFT JOIN contas c ON t.conta_id = c.id 
-            WHERE 1=1
+            WHERE t.user_id = ?
         '''
-        params = []
+        params = [user_id]
         
         if mes and ano:
             query += ' AND t.mes = ? AND t.ano = ?'
@@ -1546,18 +1554,20 @@ def api_transacoes():
 @app.route('/api/transacoes/<int:id>', methods=['DELETE'])
 @login_required
 def api_deletar_transacao(id):
+    user_id = session.get('user_id')
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('DELETE FROM transacoes WHERE id = ?', (id,))
+        cursor.execute('DELETE FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
     
     return jsonify({'success': True})
 
 @app.route('/api/transacoes/<int:id>/toggle', methods=['POST'])
 @login_required
 def api_toggle_transacao(id):
+    user_id = session.get('user_id')
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ?', (id,))
+        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ? AND user_id = ?', (id, user_id))
     
     return jsonify({'success': True})
 
