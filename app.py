@@ -376,51 +376,98 @@ HTML_TEMPLATE = '''
         .fade-in { animation: fadeIn 0.3s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
         
-        /* Modo Noturno */
+        /* Modo Noturno - Versão Suave */
         .dark-mode {
-            background: linear-gradient(to bottom right, #1e293b, #334155) !important;
-            color: #e2e8f0 !important;
+            background: linear-gradient(to bottom right, #2d3748, #4a5568) !important;
+            color: #f7fafc !important;
         }
         
         .dark-mode .bg-white {
-            background-color: #1e293b !important;
-            border-color: #334155 !important;
+            background-color: #2d3748 !important;
+            border-color: #4a5568 !important;
         }
         
         .dark-mode .text-slate-800 {
-            color: #e2e8f0 !important;
+            color: #f7fafc !important;
         }
         
         .dark-mode .text-slate-600 {
-            color: #94a3b8 !important;
+            color: #cbd5e0 !important;
+        }
+        
+        .dark-mode .text-slate-700 {
+            color: #e2e8f0 !important;
         }
         
         .dark-mode .border-slate-300 {
-            border-color: #475569 !important;
+            border-color: #718096 !important;
         }
         
         .dark-mode .bg-slate-50 {
-            background-color: #334155 !important;
+            background-color: #4a5568 !important;
         }
         
         .dark-mode .bg-green-50 {
-            background-color: #064e3b !important;
+            background-color: #1a365d !important;
         }
         
         .dark-mode .bg-red-50 {
-            background-color: #7f1d1d !important;
+            background-color: #742a2a !important;
         }
         
         .dark-mode .bg-blue-50 {
-            background-color: #1e3a8a !important;
+            background-color: #2c5282 !important;
         }
         
         .dark-mode .bg-purple-50 {
-            background-color: #581c87 !important;
+            background-color: #553c9a !important;
         }
         
         .dark-mode .bg-amber-50 {
-            background-color: #78350f !important;
+            background-color: #744210 !important;
+        }
+        
+        /* Melhorar contraste dos botões */
+        .dark-mode button {
+            color: #f7fafc !important;
+        }
+        
+        .dark-mode input {
+            background-color: #4a5568 !important;
+            border-color: #718096 !important;
+            color: #f7fafc !important;
+        }
+        
+        .dark-mode input::placeholder {
+            color: #a0aec0 !important;
+        }
+        
+        .dark-mode select {
+            background-color: #4a5568 !important;
+            border-color: #718096 !important;
+            color: #f7fafc !important;
+        }
+        
+        /* Melhorar contraste dos cards */
+        .dark-mode .bg-green-50 {
+            background-color: #1a365d !important;
+            border-color: #2c5282 !important;
+        }
+        
+        .dark-mode .bg-red-50 {
+            background-color: #742a2a !important;
+            border-color: #9b2c2c !important;
+        }
+        
+        /* Melhorar contraste dos badges */
+        .dark-mode .bg-slate-200 {
+            background-color: #4a5568 !important;
+            color: #f7fafc !important;
+        }
+        
+        .dark-mode .bg-blue-200 {
+            background-color: #2c5282 !important;
+            color: #f7fafc !important;
         }
     </style>
 </head>
