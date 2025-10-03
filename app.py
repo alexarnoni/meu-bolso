@@ -1689,15 +1689,6 @@ def api_categorias():
     
     return jsonify(categorias)
 
-@app.route('/api/contas', methods=['GET'])
-@login_required
-def api_contas():
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT * FROM contas WHERE ativo = 1 ORDER BY nome')
-        contas = [dict(row) for row in cursor.fetchall()]
-    
-    return jsonify(contas)
 
 @app.route('/api/contas/saldos', methods=['POST'])
 @login_required
