@@ -384,6 +384,13 @@ LOGIN_TEMPLATE = '''
             document.getElementById(tabName + 'Tab').classList.add('active');
         }
     </script>
+    
+    <!-- Rodapé discreto -->
+    <div class="mt-8 pt-6 border-t border-gray-200 text-center">
+        <p class="text-xs text-gray-500">
+            © 2025 <strong class="text-gray-700">Meu Bolso</strong> - Desenvolvido por <strong class="text-blue-600">Alexandre Arnoni</strong>
+        </p>
+    </div>
 </body>
 </html>
 '''
