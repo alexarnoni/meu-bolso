@@ -2854,18 +2854,21 @@ def api_change_password():
     if len(nova_senha) < 6:
         return jsonify({'success': False, 'error': 'Nova senha deve ter pelo menos 6 caracteres'}), 400
     
-    # Verificar senha atual
-    username = session.get('user_id')
-    if not verify_password(username, senha_atual):
-        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 400
+    user_id = session.get('user_id')
     
-    # Atualizar senha
+    # Verificar senha atual
+    if not verify_password(user_id, senha_atual):
+        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
+    
+    # Atualizar senha com hash correto
     with get_db() as conn:
         cursor = conn.cursor()
-        salt = secrets.token_hex(16)
-        password_hash = hash_password(nova_senha, salt)
-        cursor.execute('UPDATE usuarios SET password_hash = ?, salt = ? WHERE username = ?', 
-                      (password_hash, salt, username))
+        password_hash = hash_password(nova_senha)
+        cursor.execute('''
+            UPDATE usuarios 
+            SET password_hash = ?
+            WHERE username = ?
+        ''', (password_hash, user_id))
     
     return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
 
