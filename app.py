@@ -38,7 +38,7 @@ app.register_blueprint(transferencias_bp)
 app.register_blueprint(temas_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
-app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+app.config['SESSION_COOKIE_SECURE'] = False  # Allow HTTP for development
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
@@ -284,13 +284,14 @@ def hash_password(password, salt):
 def verify_password(username, password):
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ? AND ativo = 1', (username,))
+        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
         result = cursor.fetchone()
         
         if result:
-            stored_hash, salt = result
-            password_hash = hash_password(password, salt)
-            return password_hash == stored_hash
+            stored_hash = result[0]
+            # Usar a função verify_password do security.py
+            from utils.security import verify_password as verify_password_security
+            return verify_password_security(password, stored_hash)
         return False
 
 def login_required(f):
@@ -2757,12 +2758,11 @@ def login():
                         return render_template_string(LOGIN_TEMPLATE), 400
                     
                     # Criar novo usuário
-                    salt = secrets.token_hex(16)
-                    password_hash = hash_password(password, salt)
+                    password_hash = hash_password(password)
                     cursor.execute('''
                         INSERT INTO usuarios (username, password_hash, salt)
                         VALUES (?, ?, ?)
-                    ''', (username, password_hash, salt))
+                    ''', (username, password_hash, ''))
                 
                 # Fazer login automaticamente
                 session['user_id'] = username
@@ -2931,4 +2931,4 @@ def api_toggle_usuario(id):
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=80, debug=True)
+    app.run(host='0.0.0.0', port=5000, debug=True)
