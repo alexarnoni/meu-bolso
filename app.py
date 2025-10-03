@@ -408,23 +408,28 @@ HTML_TEMPLATE = '''
         }
         
         .dark-mode .bg-green-50 {
-            background-color: #1a365d !important;
+            background-color: #064e3b !important;
+            border-color: #065f46 !important;
         }
         
         .dark-mode .bg-red-50 {
-            background-color: #742a2a !important;
+            background-color: #7f1d1d !important;
+            border-color: #991b1b !important;
         }
         
         .dark-mode .bg-blue-50 {
-            background-color: #2c5282 !important;
+            background-color: #1e3a8a !important;
+            border-color: #1e40af !important;
         }
         
         .dark-mode .bg-purple-50 {
-            background-color: #553c9a !important;
+            background-color: #581c87 !important;
+            border-color: #6b21a8 !important;
         }
         
         .dark-mode .bg-amber-50 {
-            background-color: #744210 !important;
+            background-color: #78350f !important;
+            border-color: #92400e !important;
         }
         
         /* Melhorar contraste dos botões */
@@ -448,7 +453,7 @@ HTML_TEMPLATE = '''
             color: #f7fafc !important;
         }
         
-        /* Melhorar contraste dos cards */
+        /* Melhorar contraste dos cards - Versão com melhor legibilidade */
         .dark-mode .bg-green-50 {
             background-color: #1a365d !important;
             border-color: #2c5282 !important;
@@ -457,6 +462,48 @@ HTML_TEMPLATE = '''
         .dark-mode .bg-red-50 {
             background-color: #742a2a !important;
             border-color: #9b2c2c !important;
+        }
+        
+        /* Forçar texto branco nos cards para melhor contraste */
+        .dark-mode .text-green-700 {
+            color: #ffffff !important;
+        }
+        
+        .dark-mode .text-red-700 {
+            color: #ffffff !important;
+        }
+        
+        .dark-mode .text-blue-700 {
+            color: #ffffff !important;
+        }
+        
+        .dark-mode .text-purple-700 {
+            color: #ffffff !important;
+        }
+        
+        .dark-mode .text-amber-700 {
+            color: #ffffff !important;
+        }
+        
+        /* Melhorar contraste dos títulos dos cards */
+        .dark-mode .text-green-600 {
+            color: #a7f3d0 !important;
+        }
+        
+        .dark-mode .text-red-600 {
+            color: #fca5a5 !important;
+        }
+        
+        .dark-mode .text-blue-600 {
+            color: #93c5fd !important;
+        }
+        
+        .dark-mode .text-purple-600 {
+            color: #c4b5fd !important;
+        }
+        
+        .dark-mode .text-amber-600 {
+            color: #fcd34d !important;
         }
         
         /* Melhorar contraste dos badges */
