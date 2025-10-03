@@ -108,14 +108,12 @@ def init_database():
         # Usuário padrão admin
         cursor.execute('SELECT id FROM usuarios WHERE username = ?', ('admin',))
         if not cursor.fetchone():
-            import secrets
             from utils.security import hash_password
-            salt = secrets.token_hex(16)
-            password_hash = hash_password('admin123', salt)
+            password_hash = hash_password('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt)
                 VALUES (?, ?, ?)
-            ''', ('admin', password_hash, salt))
+            ''', ('admin', password_hash, ''))
         
         # Categorias padrão
         categorias_padrao = ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']
