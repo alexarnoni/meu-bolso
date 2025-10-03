@@ -2468,8 +2468,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-        with get_db() as conn:
-            cursor = conn.cursor()
+                with get_db() as conn:
+                    cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
