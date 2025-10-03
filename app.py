@@ -1368,6 +1368,8 @@ HTML_TEMPLATE = '''
             const res = await fetch(url);
             const resumo = await res.json();
             
+            console.log('Resumo carregado:', resumo); // Debug
+            
             // Atualizar cards
             document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
             document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
@@ -1420,21 +1422,37 @@ HTML_TEMPLATE = '''
         }
 
         async function carregarCategorias() {
-            const res = await fetch('/api/categorias');
-            const categorias = await res.json();
-            
-            // Atualizar estatística
-            document.getElementById('totalCategorias').textContent = categorias.length;
-            
-            // Atualizar select
-            const select = document.getElementById('categoria');
-            select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-            
-            // Atualizar lista visual de categorias
-            const listaCat = document.getElementById('listaCategorias');
-            listaCat.innerHTML = categorias.map(cat => 
-                `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
-            ).join('');
+            try {
+                const res = await fetch('/api/categorias');
+                console.log('Resposta da API categorias:', res.status); // Debug
+                
+                if (!res.ok) {
+                    console.error('Erro na API categorias:', res.status, res.statusText);
+                    return;
+                }
+                
+                const categorias = await res.json();
+                console.log('Categorias carregadas:', categorias); // Debug
+                
+                // Atualizar estatística
+                document.getElementById('totalCategorias').textContent = categorias.length;
+                
+                // Atualizar select
+                const select = document.getElementById('categoria');
+                if (select) {
+                    select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+                }
+                
+                // Atualizar lista visual de categorias
+                const listaCat = document.getElementById('listaCategorias');
+                if (listaCat) {
+                    listaCat.innerHTML = categorias.map(cat => 
+                        `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
+                    ).join('');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar categorias:', error);
+            }
         }
 
         async function carregarContas() {
@@ -1479,7 +1497,19 @@ HTML_TEMPLATE = '''
         }
 
         function atualizarDashboardContas(contas) {
+            console.log('Atualizando dashboard de contas:', contas); // Debug
+            
             const container = document.getElementById('dashboardContas');
+            if (!container) {
+                console.error('Container dashboardContas não encontrado');
+                return;
+            }
+            
+            if (!contas || contas.length === 0) {
+                container.innerHTML = '<p class="text-gray-500">Nenhuma conta encontrada</p>';
+                return;
+            }
+            
             container.innerHTML = contas.map(conta => `
                 <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
                     <div class="flex items-center justify-between mb-2">
@@ -2753,6 +2783,7 @@ def api_categorias():
         cursor = conn.cursor()
         cursor.execute('SELECT nome FROM categorias ORDER BY nome')
         categorias = [row['nome'] for row in cursor.fetchall()]
+        print(f"Categorias encontradas: {categorias}")  # Debug
     
     return jsonify(categorias)
 
@@ -2877,4 +2908,4 @@ def api_toggle_usuario(id):
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=80, debug=False)
+    app.run(host='0.0.0.0', port=5000, debug=True)
