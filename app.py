@@ -12,6 +12,7 @@ from routes.transacoes import transacoes_bp
 from routes.contas import contas_bp
 from routes.usuarios import usuarios_bp
 from routes.resumo import resumo_bp
+from routes.metas import metas_bp
 
 app = Flask(__name__)
 
@@ -24,6 +25,7 @@ app.register_blueprint(transacoes_bp)
 app.register_blueprint(contas_bp)
 app.register_blueprint(usuarios_bp)
 app.register_blueprint(resumo_bp)
+app.register_blueprint(metas_bp)
 app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -59,6 +61,22 @@ def init_db():
                 cor TEXT NOT NULL DEFAULT '#3B82F6',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        ''')
+        
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS metas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                nome TEXT NOT NULL,
+                valor_alvo REAL NOT NULL,
+                valor_atual REAL DEFAULT 0.0,
+                data_limite DATE NOT NULL,
+                categoria TEXT DEFAULT 'geral',
+                descricao TEXT,
+                ativa BOOLEAN DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
         ''')
         
@@ -600,6 +618,23 @@ HTML_TEMPLATE = '''
                 </div>
             </div>
 
+            <!-- Comparativo Mês Anterior -->
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-bold text-slate-800">📊 Comparativo com Mês Anterior</h3>
+                    <div class="flex items-center gap-2 text-sm text-slate-600">
+                        <span class="w-3 h-3 bg-green-500 rounded-full"></span>
+                        <span>Melhoria</span>
+                        <span class="w-3 h-3 bg-red-500 rounded-full ml-4"></span>
+                        <span>Piora</span>
+                    </div>
+                </div>
+                
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="comparativoCards">
+                    <!-- Cards serão carregados via JavaScript -->
+                </div>
+            </div>
+
             <!-- Gráficos -->
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
                 <!-- Gráfico de Gastos por Categoria -->
@@ -626,6 +661,20 @@ HTML_TEMPLATE = '''
                     <div class="relative h-64">
                         <canvas id="chartMensal"></canvas>
                     </div>
+                </div>
+            </div>
+
+            <!-- Metas de Economia -->
+            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-xl font-bold text-slate-800">🎯 Metas de Economia</h3>
+                    <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                        ➕ Nova Meta
+                    </button>
+                </div>
+                
+                <div id="metasContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <!-- Metas serão carregadas via JavaScript -->
                 </div>
             </div>
 
@@ -841,8 +890,86 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
-    <!-- Modal para gerenciar contas -->
-    <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+            <!-- Modal para gerenciar metas -->
+            <div id="modalMetas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+                <div class="flex items-center justify-center min-h-screen p-4">
+                    <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+                        <div class="p-6">
+                            <div class="flex items-center justify-between mb-6">
+                                <h2 class="text-2xl font-bold text-slate-800">🎯 Gerenciar Metas</h2>
+                                <button onclick="fecharModalMetas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                            </div>
+                            
+                            <!-- Formulário para criar meta -->
+                            <div class="mb-6 p-4 bg-slate-50 rounded-lg">
+                                <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Nova Meta</h3>
+                                <form id="formMeta" class="space-y-4">
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-1">Nome da Meta</label>
+                                            <input type="text" id="nomeMeta" required 
+                                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-purple-500 focus:outline-none"
+                                                   placeholder="Ex: Viagem para Europa, Carro novo...">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-1">Valor Alvo (R$)</label>
+                                            <input type="number" id="valorAlvo" step="0.01" required 
+                                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-purple-500 focus:outline-none"
+                                                   placeholder="Ex: 10000.00">
+                                        </div>
+                                    </div>
+                                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-1">Data Limite</label>
+                                            <input type="date" id="dataLimite" required 
+                                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-purple-500 focus:outline-none">
+                                        </div>
+                                        <div>
+                                            <label class="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+                                            <select id="categoriaMeta" class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-purple-500 focus:outline-none">
+                                                <option value="geral">Geral</option>
+                                                <option value="viagem">Viagem</option>
+                                                <option value="educacao">Educação</option>
+                                                <option value="casa">Casa</option>
+                                                <option value="carro">Carro</option>
+                                                <option value="emergencia">Emergência</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">Descrição (opcional)</label>
+                                        <textarea id="descricaoMeta" rows="3" 
+                                                  class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-purple-500 focus:outline-none"
+                                                  placeholder="Descreva sua meta..."></textarea>
+                                    </div>
+                                    <div id="erroMeta" class="hidden text-red-600 text-sm"></div>
+                                    <div id="sucessoMeta" class="hidden text-green-600 text-sm"></div>
+                                    <button type="submit" class="w-full px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors font-semibold">
+                                        ➕ Criar Meta
+                                    </button>
+                                </form>
+                            </div>
+                            
+                            <!-- Lista de metas -->
+                            <div>
+                                <h3 class="text-lg font-semibold text-slate-800 mb-4">🎯 Suas Metas</h3>
+                                <div id="listaMetas" class="space-y-4">
+                                    <!-- Será preenchido via JS -->
+                                </div>
+                            </div>
+                            
+                            <div class="flex gap-4 mt-6">
+                                <button onclick="fecharModalMetas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                                    Fechar
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Modal para gerenciar contas -->
+            <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
         <div class="flex items-center justify-center min-h-screen p-4">
             <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
                 <div class="p-6">
@@ -965,6 +1092,12 @@ HTML_TEMPLATE = '''
             // Atualizar gráficos
             criarGraficoCategorias();
             criarGraficoMensal();
+            
+            // Atualizar comparativo
+            carregarComparativo();
+            
+            // Atualizar metas
+            carregarMetas();
             
             // Atualizar dashboard de contas
             atualizarDashboardContas(resumo.contas);
@@ -1539,6 +1672,134 @@ HTML_TEMPLATE = '''
             }
         }
 
+        // Função para carregar comparativo
+        async function carregarComparativo() {
+            try {
+                const mes = document.getElementById('mesSelect').value;
+                const ano = document.getElementById('anoSelect').value;
+                
+                const response = await fetch(`/api/graficos/comparativo?mes=${mes}&ano=${ano}`);
+                const dados = await response.json();
+                
+                const container = document.getElementById('comparativoCards');
+                
+                // Calcular variações
+                const variacaoReceitas = calcularVariacao(dados.atual.receitas, dados.anterior.receitas);
+                const variacaoDespesas = calcularVariacao(dados.atual.despesas, dados.anterior.despesas);
+                const variacaoEconomia = calcularVariacao(dados.atual.receitas - dados.atual.despesas, dados.anterior.receitas - dados.anterior.despesas);
+                
+                container.innerHTML = `
+                    <div class="bg-gradient-to-r from-green-50 to-green-100 rounded-lg p-6 border-2 border-green-200">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="text-lg font-semibold text-green-800">💰 Receitas</h4>
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">${variacaoReceitas.icone}</span>
+                                <span class="text-sm font-medium ${variacaoReceitas.cor}">${variacaoReceitas.percentual}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-green-600">Este mês:</span>
+                                <span class="font-bold text-green-700">${formatarMoeda(dados.atual.receitas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-green-600">Mês anterior:</span>
+                                <span class="font-medium text-green-600">${formatarMoeda(dados.anterior.receitas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-green-200">
+                                <span class="text-sm font-medium text-green-700">Diferença:</span>
+                                <span class="font-bold ${variacaoReceitas.cor}">${variacaoReceitas.diferenca}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-r from-red-50 to-red-100 rounded-lg p-6 border-2 border-red-200">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="text-lg font-semibold text-red-800">💸 Despesas</h4>
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">${variacaoDespesas.icone}</span>
+                                <span class="text-sm font-medium ${variacaoDespesas.cor}">${variacaoDespesas.percentual}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-red-600">Este mês:</span>
+                                <span class="font-bold text-red-700">${formatarMoeda(dados.atual.despesas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-red-600">Mês anterior:</span>
+                                <span class="font-medium text-red-600">${formatarMoeda(dados.anterior.despesas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-red-200">
+                                <span class="text-sm font-medium text-red-700">Diferença:</span>
+                                <span class="font-bold ${variacaoDespesas.cor}">${variacaoDespesas.diferenca}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg p-6 border-2 border-blue-200">
+                        <div class="flex items-center justify-between mb-4">
+                            <h4 class="text-lg font-semibold text-blue-800">📊 Economia</h4>
+                            <div class="flex items-center gap-2">
+                                <span class="text-2xl">${variacaoEconomia.icone}</span>
+                                <span class="text-sm font-medium ${variacaoEconomia.cor}">${variacaoEconomia.percentual}</span>
+                            </div>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-blue-600">Este mês:</span>
+                                <span class="font-bold text-blue-700">${formatarMoeda(dados.atual.receitas - dados.atual.despesas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center">
+                                <span class="text-sm text-blue-600">Mês anterior:</span>
+                                <span class="font-medium text-blue-600">${formatarMoeda(dados.anterior.receitas - dados.anterior.despesas)}</span>
+                            </div>
+                            <div class="flex justify-between items-center pt-2 border-t border-blue-200">
+                                <span class="text-sm font-medium text-blue-700">Diferença:</span>
+                                <span class="font-bold ${variacaoEconomia.cor}">${variacaoEconomia.diferenca}</span>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } catch (error) {
+                console.error('Erro ao carregar comparativo:', error);
+            }
+        }
+
+        // Função para calcular variação
+        function calcularVariacao(atual, anterior) {
+            if (anterior === 0) {
+                return {
+                    percentual: 'N/A',
+                    diferenca: formatarMoeda(atual),
+                    icone: '📊',
+                    cor: 'text-gray-600'
+                };
+            }
+            
+            const variacao = ((atual - anterior) / anterior) * 100;
+            const diferenca = atual - anterior;
+            
+            let icone, cor;
+            if (variacao > 0) {
+                icone = '📈';
+                cor = 'text-green-600';
+            } else if (variacao < 0) {
+                icone = '📉';
+                cor = 'text-red-600';
+            } else {
+                icone = '➡️';
+                cor = 'text-gray-600';
+            }
+            
+            return {
+                percentual: `${variacao > 0 ? '+' : ''}${variacao.toFixed(1)}%`,
+                diferenca: `${variacao > 0 ? '+' : ''}${formatarMoeda(diferenca)}`,
+                icone,
+                cor
+            };
+        }
+
         // Função para criar gráfico mensal
         async function criarGraficoMensal() {
             const ctx = document.getElementById('chartMensal').getContext('2d');
@@ -1612,6 +1873,211 @@ HTML_TEMPLATE = '''
                 console.error('Erro ao carregar gráfico mensal:', error);
             }
         }
+
+        // Funções do modal de metas
+        function abrirModalMetas() {
+            document.getElementById('modalMetas').classList.remove('hidden');
+            document.getElementById('formMeta').reset();
+            document.getElementById('erroMeta').classList.add('hidden');
+            document.getElementById('sucessoMeta').classList.add('hidden');
+            carregarListaMetas();
+        }
+
+        function fecharModalMetas() {
+            document.getElementById('modalMetas').classList.add('hidden');
+        }
+
+        // Função para carregar metas
+        async function carregarMetas() {
+            try {
+                const response = await fetch('/api/metas');
+                const metas = await response.json();
+                
+                const container = document.getElementById('metasContainer');
+                
+                if (metas.length === 0) {
+                    container.innerHTML = `
+                        <div class="col-span-full text-center py-8">
+                            <div class="text-6xl mb-4">🎯</div>
+                            <h3 class="text-lg font-semibold text-slate-600 mb-2">Nenhuma meta criada</h3>
+                            <p class="text-slate-500 mb-4">Crie sua primeira meta de economia!</p>
+                            <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
+                                ➕ Criar Meta
+                            </button>
+                        </div>
+                    `;
+                    return;
+                }
+                
+                container.innerHTML = metas.map(meta => {
+                    const progresso = (meta.valor_atual / meta.valor_alvo) * 100;
+                    const diasRestantes = Math.ceil((new Date(meta.data_limite) - new Date()) / (1000 * 60 * 60 * 24));
+                    const status = progresso >= 100 ? 'concluida' : diasRestantes < 0 ? 'atrasada' : 'ativa';
+                    
+                    let statusClass, statusIcon, statusText;
+                    if (status === 'concluida') {
+                        statusClass = 'bg-green-100 border-green-300';
+                        statusIcon = '🎉';
+                        statusText = 'Concluída';
+                    } else if (status === 'atrasada') {
+                        statusClass = 'bg-red-100 border-red-300';
+                        statusIcon = '⚠️';
+                        statusText = 'Atrasada';
+                    } else {
+                        statusClass = 'bg-blue-100 border-blue-300';
+                        statusIcon = '🎯';
+                        statusText = 'Ativa';
+                    }
+                    
+                    return `
+                        <div class="bg-white rounded-lg shadow-md p-6 border-2 ${statusClass} hover:shadow-lg transition-shadow">
+                            <div class="flex items-start justify-between mb-4">
+                                <div class="flex-1">
+                                    <h4 class="text-lg font-semibold text-slate-800 mb-1">${meta.nome}</h4>
+                                    <p class="text-sm text-slate-600">${meta.categoria}</p>
+                                </div>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-2xl">${statusIcon}</span>
+                                    <span class="text-xs px-2 py-1 bg-white rounded-full text-slate-600">${statusText}</span>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <div class="flex justify-between text-sm text-slate-600 mb-2">
+                                    <span>Progresso</span>
+                                    <span>${progresso.toFixed(1)}%</span>
+                                </div>
+                                <div class="w-full bg-slate-200 rounded-full h-3">
+                                    <div class="bg-gradient-to-r from-purple-500 to-purple-600 h-3 rounded-full transition-all duration-300" 
+                                         style="width: ${Math.min(progresso, 100)}%"></div>
+                                </div>
+                            </div>
+                            
+                            <div class="space-y-2 text-sm">
+                                <div class="flex justify-between">
+                                    <span class="text-slate-600">Valor atual:</span>
+                                    <span class="font-semibold text-slate-800">${formatarMoeda(meta.valor_atual)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-600">Valor alvo:</span>
+                                    <span class="font-semibold text-slate-800">${formatarMoeda(meta.valor_alvo)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-600">Restante:</span>
+                                    <span class="font-semibold text-purple-600">${formatarMoeda(meta.valor_alvo - meta.valor_atual)}</span>
+                                </div>
+                                <div class="flex justify-between">
+                                    <span class="text-slate-600">Data limite:</span>
+                                    <span class="font-medium text-slate-800">${new Date(meta.data_limite).toLocaleDateString('pt-BR')}</span>
+                                </div>
+                                ${diasRestantes > 0 ? `
+                                    <div class="flex justify-between">
+                                        <span class="text-slate-600">Dias restantes:</span>
+                                        <span class="font-medium text-blue-600">${diasRestantes} dias</span>
+                                    </div>
+                                ` : ''}
+                            </div>
+                            
+                            <div class="flex gap-2 mt-4">
+                                <button onclick="editarMeta(${meta.id})" class="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                    ✏️ Editar
+                                </button>
+                                <button onclick="deletarMeta(${meta.id})" class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                    🗑️
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            } catch (error) {
+                console.error('Erro ao carregar metas:', error);
+            }
+        }
+
+        // Função para carregar lista de metas no modal
+        async function carregarListaMetas() {
+            try {
+                const response = await fetch('/api/metas');
+                const metas = await response.json();
+                
+                const container = document.getElementById('listaMetas');
+                container.innerHTML = metas.map(meta => `
+                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                        <div class="flex-1">
+                            <span class="font-semibold text-slate-800">${meta.nome}</span>
+                            <span class="text-sm text-slate-600 ml-2">${formatarMoeda(meta.valor_atual)} / ${formatarMoeda(meta.valor_alvo)}</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="editarMeta(${meta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                ✏️
+                            </button>
+                            <button onclick="deletarMeta(${meta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Erro ao carregar lista de metas:', error);
+            }
+        }
+
+        // Função para criar meta
+        async function criarMeta() {
+            const nome = document.getElementById('nomeMeta').value.trim();
+            const valorAlvo = parseFloat(document.getElementById('valorAlvo').value);
+            const dataLimite = document.getElementById('dataLimite').value;
+            const categoria = document.getElementById('categoriaMeta').value;
+            const descricao = document.getElementById('descricaoMeta').value.trim();
+            
+            if (!nome || !valorAlvo || !dataLimite) {
+                document.getElementById('erroMeta').textContent = 'Nome, valor alvo e data limite são obrigatórios';
+                document.getElementById('erroMeta').classList.remove('hidden');
+                return;
+            }
+            
+            if (valorAlvo <= 0) {
+                document.getElementById('erroMeta').textContent = 'Valor alvo deve ser maior que zero';
+                document.getElementById('erroMeta').classList.remove('hidden');
+                return;
+            }
+            
+            try {
+                const response = await fetch('/api/metas', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        nome,
+                        valor_alvo: valorAlvo,
+                        data_limite: dataLimite,
+                        categoria,
+                        descricao
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (result.success) {
+                    document.getElementById('sucessoMeta').textContent = 'Meta criada com sucesso!';
+                    document.getElementById('sucessoMeta').classList.remove('hidden');
+                    document.getElementById('formMeta').reset();
+                    carregarListaMetas();
+                    carregarMetas();
+                } else {
+                    document.getElementById('erroMeta').textContent = result.error || 'Erro ao criar meta';
+                    document.getElementById('erroMeta').classList.remove('hidden');
+                }
+            } catch (error) {
+                document.getElementById('erroMeta').textContent = 'Erro ao criar meta';
+                document.getElementById('erroMeta').classList.remove('hidden');
+            }
+        }
+
+        // Event listener para formulário de metas
+        document.getElementById('formMeta').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await criarMeta();
+        });
 
         // Carregar dados ao iniciar
         carregarDados();
