@@ -750,32 +750,6 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
-    <!-- Modal para editar saldos das contas -->
-    <div id="modalContas" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
-        <div class="flex items-center justify-center min-h-screen p-4">
-            <div class="bg-white rounded-lg shadow-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
-                <div class="p-6">
-                    <div class="flex items-center justify-between mb-6">
-                        <h2 class="text-2xl font-bold text-slate-800">✏️ Editar Saldos das Contas</h2>
-                        <button onclick="fecharModalContas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
-                    </div>
-                    
-                    <div id="formularioContas" class="space-y-4">
-                        <!-- Será preenchido via JS -->
-                    </div>
-                    
-                    <div class="flex gap-4 mt-6">
-                        <button onclick="salvarSaldosContas()" class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
-                            💾 Salvar Alterações
-                        </button>
-                        <button onclick="fecharModalContas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
-                            Cancelar
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </div>
-    </div>
 
     <!-- Modal para alterar senha -->
     <div id="modalSenha" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
