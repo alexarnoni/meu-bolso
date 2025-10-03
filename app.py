@@ -2630,18 +2630,18 @@ def login():
         
         if action == 'login':
             # Login normal
-        username = request.form.get('username')
-        password = request.form.get('password')
-        
-        if verify_password(username, password):
+            username = request.form.get('username')
+            password = request.form.get('password')
+            
+            if verify_password(username, password):
                 # Login bem-sucedido
-            session['user_id'] = username
-            update_last_login(username)
-            return redirect(url_for('index'))
-        else:
+                session['user_id'] = username
+                update_last_login(username)
+                return redirect(url_for('index'))
+            else:
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
-    
+        
         elif action == 'register':
             # Cadastro de novo usuário
             username = request.form.get('new_username')
@@ -2659,8 +2659,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-        with get_db() as conn:
-            cursor = conn.cursor()
+                with get_db() as conn:
+                    cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
