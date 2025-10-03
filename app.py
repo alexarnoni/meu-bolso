@@ -492,7 +492,11 @@ HTML_TEMPLATE = '''
     <title>Controle de Finanças</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente -->
+    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente para desenvolvimento -->
+    <script>
+        // Suprimir aviso do Tailwind CSS
+        console.clear = function() {};
+    </script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <style>
         .fade-in { animation: fadeIn 0.3s; }
@@ -1491,6 +1495,7 @@ HTML_TEMPLATE = '''
 
         function abrirModalContas() {
             document.getElementById('modalContas').classList.remove('hidden');
+            resetarFormularioContas(); // Resetar formulário para modo de criação
             carregarContas(); // Carregar lista de contas
         }
 
@@ -1717,10 +1722,20 @@ HTML_TEMPLATE = '''
                     document.getElementById('saldoInicial').value = conta.saldo_atual;
                     document.getElementById('corConta').value = conta.cor;
                     
-                    // Mostrar botão de atualizar em vez de criar
-                    const btnCriar = document.querySelector('button[type="submit"]');
+                    // Remover event listener anterior e adicionar novo
+                    const form = document.getElementById('formConta');
+                    const newForm = form.cloneNode(true);
+                    form.parentNode.replaceChild(newForm, form);
+                    
+                    // Adicionar event listener para atualização
+                    newForm.addEventListener('submit', async (e) => {
+                        e.preventDefault();
+                        await atualizarConta(id);
+                    });
+                    
+                    // Atualizar botão
+                    const btnCriar = newForm.querySelector('button[type="submit"]');
                     btnCriar.textContent = 'Atualizar Conta';
-                    btnCriar.onclick = () => atualizarConta(id);
                     
                     // Scroll para o formulário
                     document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
@@ -1746,11 +1761,8 @@ HTML_TEMPLATE = '''
                 const result = await response.json();
                 
                 if (result.success) {
-                    // Resetar formulário
-                    document.getElementById('formConta').reset();
-                    const btnCriar = document.querySelector('button[type="submit"]');
-                    btnCriar.textContent = 'Adicionar Conta';
-                    btnCriar.onclick = null;
+                    // Resetar formulário e voltar ao modo de criação
+                    resetarFormularioContas();
                     
                     // Recarregar contas
                     carregarContas();
@@ -1762,6 +1774,30 @@ HTML_TEMPLATE = '''
                 console.error('Erro ao atualizar conta:', error);
                 alert('Erro ao atualizar conta');
             }
+        }
+
+        function resetarFormularioContas() {
+            // Resetar formulário
+            document.getElementById('formConta').reset();
+            
+            // Restaurar event listener original
+            const form = document.getElementById('formConta');
+            const newForm = form.cloneNode(true);
+            form.parentNode.replaceChild(newForm, form);
+            
+            // Adicionar event listener para criação
+            newForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                await criarConta();
+            });
+            
+            // Restaurar botão
+            const btnCriar = newForm.querySelector('button[type="submit"]');
+            btnCriar.textContent = 'Adicionar Conta';
+            
+            // Limpar mensagens de erro/sucesso
+            document.getElementById('erroConta').classList.add('hidden');
+            document.getElementById('sucessoConta').classList.add('hidden');
         }
 
         async function deletarConta(id) {
