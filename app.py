@@ -804,6 +804,9 @@ HTML_TEMPLATE = '''
             <div class="flex items-center justify-between mb-4">
                 <h1 class="text-3xl font-bold text-slate-800">💰 Controle de Finanças</h1>
                 <div class="flex items-center gap-4">
+                    <div class="text-sm text-slate-600 bg-blue-50 px-4 py-2 rounded-lg">
+                        <span class="font-semibold">👤 <span id="usernameDisplay">Usuário</span></span>
+                    </div>
                     <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
                         <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
                     </div>
@@ -2553,8 +2556,22 @@ HTML_TEMPLATE = '''
             console.error('Promise rejeitada:', event.reason);
         });
 
+        // Carregar nome do usuário
+        async function carregarNomeUsuario() {
+            try {
+                const response = await fetch('/api/user-info');
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('usernameDisplay').textContent = data.username;
+                }
+            } catch (error) {
+                console.error('Erro ao carregar nome do usuário:', error);
+            }
+        }
+
         // Carregar dados ao iniciar
         carregarDados();
+        carregarNomeUsuario();
         
         // Garantir que as contas sejam carregadas no dropdown de transações
         setTimeout(() => {
@@ -2792,6 +2809,12 @@ def logout():
 @login_required
 def index():
     return render_template_string(HTML_TEMPLATE)
+
+@app.route('/api/user-info')
+@login_required
+def api_user_info():
+    user_id = session.get('user_id')
+    return jsonify({'username': user_id})
 
 
 

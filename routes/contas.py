@@ -1,6 +1,15 @@
 from flask import Blueprint, request, jsonify, session
 from contextlib import contextmanager
 import sqlite3
+from functools import wraps
+
+def login_required(f):
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            return jsonify({'error': 'Usuário não autenticado'}), 401
+        return f(*args, **kwargs)
+    decorated_function.__name__ = f.__name__
+    return decorated_function
 
 @contextmanager
 def get_db():
@@ -17,11 +26,12 @@ def get_db():
 
 contas_bp = Blueprint('contas', __name__)
 
+# Usar o decorator do app.py
+
 @contas_bp.route('/api/contas', methods=['GET', 'POST'])
+@login_required
 def api_contas():
     user_id = session.get('user_id')
-    if not user_id:
-        return jsonify({'error': 'Usuário não autenticado'}), 401
     
     if request.method == 'POST':
         dados = request.json
@@ -64,10 +74,9 @@ def api_contas():
     return jsonify(contas)
 
 @contas_bp.route('/api/contas/<int:id>', methods=['PUT', 'DELETE'])
+@login_required
 def api_gerenciar_conta(id):
     user_id = session.get('user_id')
-    if not user_id:
-        return jsonify({'error': 'Usuário não autenticado'}), 401
     
     if request.method == 'PUT':
         # Atualizar conta
@@ -109,10 +118,9 @@ def api_gerenciar_conta(id):
         return jsonify({'success': True})
 
 @contas_bp.route('/api/contas/saldos', methods=['POST'])
+@login_required
 def api_atualizar_saldos():
     user_id = session.get('user_id')
-    if not user_id:
-        return jsonify({'error': 'Usuário não autenticado'}), 401
     
     dados = request.json
     alteracoes = dados['alteracoes']
