@@ -68,7 +68,7 @@ def security_headers(response):
     response.headers['X-XSS-Protection'] = '1; mode=block'
     response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com;"
+    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
     return response
 
 # Arquivo do banco de dados
@@ -1432,15 +1432,15 @@ HTML_TEMPLATE = '''
 
         async function carregarContas() {
             try {
-                const res = await fetch('/api/contas');
-                const contas = await res.json();
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
                 
                 console.log('Contas carregadas:', contas); // Debug
-                
-                // Atualizar select de contas
-                const select = document.getElementById('conta');
+            
+            // Atualizar select de contas
+            const select = document.getElementById('conta');
                 if (select) {
-                    select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
                 }
                 
                 // Atualizar lista de contas no modal
@@ -1497,20 +1497,28 @@ HTML_TEMPLATE = '''
         }
 
         async function carregarFormularioContas() {
-            const res = await fetch('/api/contas');
-            const contas = await res.json();
-            
-            const container = document.getElementById('formularioContas');
-            container.innerHTML = contas.map(conta => `
-                <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
-                    <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
-                        <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
-                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
-                    </div>
-                </div>
-            `).join('');
+            try {
+                const res = await fetch('/api/contas');
+                const contas = await res.json();
+                
+                const container = document.getElementById('formularioContas');
+                if (container) {
+                    container.innerHTML = contas.map(conta => `
+                        <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
+                            <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
+                            <div class="flex-1">
+                                <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
+                                <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            </div>
+                        </div>
+                    `).join('');
+                } else {
+                    console.warn('Elemento formularioContas não encontrado');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar formulário de contas:', error);
+            }
         }
 
         async function salvarSaldosContas() {
@@ -1690,6 +1698,13 @@ HTML_TEMPLATE = '''
                 document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
                 document.getElementById('erroConta').classList.remove('hidden');
             }
+        }
+
+        async function editarConta(id) {
+            // Por enquanto, apenas recarregar as contas
+            // TODO: Implementar modal de edição
+            console.log('Editar conta:', id);
+            carregarContas();
         }
 
         async function deletarConta(id) {
@@ -2541,15 +2556,15 @@ def login():
         
         if action == 'login':
             # Login normal
-            username = request.form.get('username')
-            password = request.form.get('password')
-            
-            if verify_password(username, password):
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if verify_password(username, password):
                 # Login bem-sucedido
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
+            session['user_id'] = username
+            update_last_login(username)
+            return redirect(url_for('index'))
+        else:
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
@@ -2570,8 +2585,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-                with get_db() as conn:
-                    cursor = conn.cursor()
+        with get_db() as conn:
+            cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))

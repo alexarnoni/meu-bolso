@@ -9,6 +9,9 @@ def api_resumo():
     ano = request.args.get('ano', type=int)
     user_id = session.get('user_id')
     
+    if not user_id:
+        return jsonify({'error': 'Usuário não autenticado'}), 401
+    
     with get_db() as conn:
         cursor = conn.cursor()
         
