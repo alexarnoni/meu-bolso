@@ -39,15 +39,15 @@ def api_contas():
             with get_db() as conn:
                 cursor = conn.cursor()
                 
-                # Verificar se já existe conta com esse nome
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1', (nome,))
+                # Verificar se já existe conta com esse nome para este usuário
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND user_id = ?', (nome, user_id))
                 if cursor.fetchone():
                     return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
                 
                 cursor.execute('''
-                    INSERT INTO contas (nome, saldo_atual, cor)
-                    VALUES (?, ?, ?)
-                ''', (nome, saldo_atual, cor))
+                    INSERT INTO contas (nome, saldo_atual, cor, user_id)
+                    VALUES (?, ?, ?, ?)
+                ''', (nome, saldo_atual, cor, user_id))
                 conn.commit()  # Adicionar commit explícito
                 
             return jsonify({'success': True, 'message': 'Conta criada com sucesso!'})
@@ -58,7 +58,7 @@ def api_contas():
     # GET - listar contas
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('SELECT id, nome, saldo_atual, cor, ativo FROM contas WHERE ativo = 1 ORDER BY nome')
+        cursor.execute('SELECT id, nome, saldo_atual, cor, ativo FROM contas WHERE ativo = 1 AND user_id = ? ORDER BY nome', (user_id,))
         contas = [dict(row) for row in cursor.fetchall()]
     
     return jsonify(contas)
@@ -83,16 +83,16 @@ def api_gerenciar_conta(id):
             with get_db() as conn:
                 cursor = conn.cursor()
                 
-                # Verificar se já existe conta com esse nome (exceto a atual)
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND id != ?', (nome, id))
+                # Verificar se já existe conta com esse nome (exceto a atual) para este usuário
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND id != ? AND user_id = ?', (nome, id, user_id))
                 if cursor.fetchone():
                     return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
                 
                 cursor.execute('''
                     UPDATE contas 
                     SET nome = ?, saldo_atual = ?, cor = ?
-                    WHERE id = ? AND ativo = 1
-                ''', (nome, saldo_atual, cor, id))
+                    WHERE id = ? AND ativo = 1 AND user_id = ?
+                ''', (nome, saldo_atual, cor, id, user_id))
                 conn.commit()
                 
             return jsonify({'success': True, 'message': 'Conta atualizada com sucesso!'})
@@ -104,7 +104,7 @@ def api_gerenciar_conta(id):
         # Deletar conta
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ?', (id,))
+            cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ? AND user_id = ?', (id, user_id))
         
         return jsonify({'success': True})
 
@@ -120,6 +120,6 @@ def api_atualizar_saldos():
     with get_db() as conn:
         cursor = conn.cursor()
         for conta_id, novo_saldo in alteracoes.items():
-            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ?', (novo_saldo, conta_id))
+            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ? AND user_id = ?', (novo_saldo, conta_id, user_id))
     
     return jsonify({'success': True})

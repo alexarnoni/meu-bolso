@@ -349,8 +349,8 @@ def calcular_resumo(mes=None, ano=None, user_id=None):
         receitas = resultados.get('receita', 0.0)
         despesas = resultados.get('despesa', 0.0)
         
-        # Buscar saldos por conta
-        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        # Buscar saldos por conta do usuário
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 AND user_id = ? ORDER BY nome', (user_id,))
         contas = [dict(row) for row in cursor.fetchall()]
         
         # Calcular saldo total (soma de todas as contas)
@@ -2799,13 +2799,20 @@ def index():
 @app.route('/api/categorias', methods=['GET', 'POST'])
 @login_required
 def api_categorias():
+    user_id = session.get('user_id')
+    
     if request.method == 'POST':
         nome = request.json['nome']
         
         try:
             with get_db() as conn:
                 cursor = conn.cursor()
-                cursor.execute('INSERT INTO categorias (nome) VALUES (?)', (nome,))
+                # Verificar se já existe para este usuário
+                cursor.execute('SELECT id FROM categorias WHERE nome = ? AND user_id = ?', (nome, user_id))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
+                
+                cursor.execute('INSERT INTO categorias (nome, user_id) VALUES (?, ?)', (nome, user_id))
             return jsonify({'success': True})
         except sqlite3.IntegrityError:
             return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
@@ -2813,7 +2820,7 @@ def api_categorias():
     # GET
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('SELECT nome FROM categorias ORDER BY nome')
+        cursor.execute('SELECT nome FROM categorias WHERE user_id = ? ORDER BY nome', (user_id,))
         categorias = [row['nome'] for row in cursor.fetchall()]
         print(f"Categorias encontradas: {categorias}")  # Debug
     
