@@ -29,17 +29,22 @@ def api_resumo():
             query += ' AND mes = ? AND ano = ?'
             params.extend([mes, ano])
         
+        print(f"Query: {query}")  # Debug
+        print(f"Params: {params}")  # Debug
+        
         cursor.execute(query, params)
         resultado = cursor.fetchone()
         
-        receitas = float(resultado['receitas']) if resultado['receitas'] else 0.0
-        despesas = float(resultado['despesas']) if resultado['despesas'] else 0.0
+        print(f"Resultado: {resultado}")  # Debug
+        
+        receitas = float(resultado[0]) if resultado[0] else 0.0
+        despesas = float(resultado[1]) if resultado[1] else 0.0
         economia = receitas - despesas
         
         # Buscar saldo das contas
         cursor.execute('SELECT SUM(saldo_atual) as saldo FROM contas WHERE ativo = 1')
         saldo_result = cursor.fetchone()
-        saldo = float(saldo_result['saldo']) if saldo_result['saldo'] else 0.0
+        saldo = float(saldo_result[0]) if saldo_result[0] else 0.0
         
         # Buscar contas para dashboard
         cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
