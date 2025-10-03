@@ -1645,7 +1645,9 @@ HTML_TEMPLATE = '''
 
         async function criarConta() {
             const nome = document.getElementById('nomeConta').value.trim();
-            const saldo = parseFloat(document.getElementById('saldoInicial').value) || 0;
+            // Converter vírgula para ponto e depois para float
+            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+            const saldo = parseFloat(saldoStr) || 0;
             const cor = document.getElementById('corConta').value;
             
             if (!nome) {
@@ -2740,9 +2742,12 @@ def api_toggle_usuario(id):
 def api_contas():
     if request.method == 'POST':
         dados = request.json
+        print(f"Dados recebidos: {dados}")  # Debug
         nome = dados.get('nome')
         saldo_atual = dados.get('saldo_atual', 0.0)
         cor = dados.get('cor', '#3B82F6')
+        
+        print(f"Nome: {nome}, Saldo: {saldo_atual}, Cor: {cor}")  # Debug
         
         if not nome:
             return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
@@ -2750,6 +2755,12 @@ def api_contas():
         try:
             with get_db() as conn:
                 cursor = conn.cursor()
+                
+                # Verificar se já existe conta com esse nome
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1', (nome,))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
+                
                 cursor.execute('''
                     INSERT INTO contas (nome, saldo_atual, cor)
                     VALUES (?, ?, ?)
