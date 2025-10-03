@@ -151,7 +151,8 @@ def init_db():
                 ativo BOOLEAN NOT NULL DEFAULT 1,
                 user_id TEXT NOT NULL,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES usuarios (username)
+                FOREIGN KEY (user_id) REFERENCES usuarios (username),
+                UNIQUE(nome, user_id)
             )
         ''')
         
