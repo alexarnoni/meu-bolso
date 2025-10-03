@@ -1,5 +1,19 @@
 from flask import Blueprint, request, jsonify, session
-from models.database import get_db
+from contextlib import contextmanager
+import sqlite3
+
+@contextmanager
+def get_db():
+    conn = sqlite3.connect('financas.db')
+    conn.row_factory = sqlite3.Row
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 from utils.security import hash_password, verify_password
 import secrets
 
