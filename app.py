@@ -430,10 +430,124 @@ HTML_TEMPLATE = '''
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
         }
         
+        /* Animações para transição do modo noturno */
+        * {
+            transition: background-color 0.5s ease, color 0.5s ease, border-color 0.5s ease, box-shadow 0.5s ease;
+        }
+        
+        .dark-mode-transition {
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .mode-toggle-animation {
+            transition: transform 0.3s ease, background-color 0.3s ease;
+        }
+        
+        .mode-toggle-animation:hover {
+            transform: scale(1.05);
+        }
+        
+        .mode-toggle-animation:active {
+            transform: scale(0.95);
+        }
+        
+        /* Animação de fade para elementos que mudam */
+        .fade-transition {
+            transition: opacity 0.4s ease, transform 0.4s ease;
+        }
+        
+        /* Efeito de "ondulação" para o botão de modo noturno */
+        .ripple-effect {
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .ripple-effect::before {
+            content: '';
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 0;
+            height: 0;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.3);
+            transform: translate(-50%, -50%);
+            transition: width 0.6s, height 0.6s;
+        }
+        
+        .ripple-effect:active::before {
+            width: 300px;
+            height: 300px;
+        }
+        
+        /* Animação de pulsação para indicadores */
+        .pulse-animation {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                opacity: 1;
+                transform: scale(1);
+            }
+            50% {
+                opacity: 0.7;
+                transform: scale(1.1);
+            }
+        }
+        
+        /* Animação de "fade in" para elementos que aparecem */
+        .fade-in-slow {
+            animation: fadeInSlow 0.8s ease-out;
+        }
+        
+        @keyframes fadeInSlow {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
         /* Modo Noturno - Versão Suave */
         .dark-mode {
             background: linear-gradient(to bottom right, #2d3748, #4a5568) !important;
             color: #f7fafc !important;
+        }
+        
+        /* Animações específicas para elementos do modo noturno */
+        .dark-mode .bg-white {
+            background-color: #2d3748 !important;
+            border-color: #4a5568 !important;
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        
+        .dark-mode .text-slate-800 {
+            color: #f7fafc !important;
+            transition: color 0.6s ease;
+        }
+        
+        .dark-mode .text-slate-600 {
+            color: #cbd5e0 !important;
+            transition: color 0.6s ease;
+        }
+        
+        .dark-mode .text-slate-700 {
+            color: #e2e8f0 !important;
+            transition: color 0.6s ease;
+        }
+        
+        .dark-mode .border-slate-300 {
+            border-color: #718096 !important;
+            transition: border-color 0.6s ease;
+        }
+        
+        .dark-mode .bg-slate-50 {
+            background-color: #4a5568 !important;
+            transition: background-color 0.6s ease;
         }
         
         .dark-mode .bg-white {
@@ -582,9 +696,9 @@ HTML_TEMPLATE = '''
                     <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
                         <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
                     </div>
-                    <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
-                        🌙 Modo Noturno
-                    </button>
+                        <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm">
+                            🌙 Modo Noturno
+                        </button>
                     <button onclick="abrirModalContas()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm">
                         🏦 Contas
                     </button>
@@ -1075,22 +1189,63 @@ HTML_TEMPLATE = '''
         if (darkMode) {
             document.body.classList.add('dark-mode');
             document.getElementById('darkModeToggle').innerHTML = '☀️ Modo Claro';
+            document.getElementById('darkModeToggle').className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
         }
 
-        // Toggle modo noturno
+        // Toggle modo noturno com animações
         function toggleDarkMode() {
             const body = document.body;
             const toggle = document.getElementById('darkModeToggle');
             
+            // Adicionar classe de transição
+            body.classList.add('dark-mode-transition');
+            
+            // Efeito de ondulação
+            toggle.classList.add('ripple-effect');
+            
+            // Animação do botão
+            toggle.style.transform = 'scale(0.95)';
+            setTimeout(() => {
+                toggle.style.transform = 'scale(1.05)';
+                setTimeout(() => {
+                    toggle.style.transform = 'scale(1)';
+                }, 150);
+            }, 100);
+            
             if (body.classList.contains('dark-mode')) {
+                // Transição para modo claro
                 body.classList.remove('dark-mode');
                 toggle.innerHTML = '🌙 Modo Noturno';
+                toggle.className = 'px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm';
                 localStorage.setItem('darkMode', 'false');
+                
+                // Efeito de "despertar"
+                setTimeout(() => {
+                    body.style.background = 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)';
+                    setTimeout(() => {
+                        body.style.background = '';
+                    }, 500);
+                }, 100);
             } else {
+                // Transição para modo noturno
                 body.classList.add('dark-mode');
                 toggle.innerHTML = '☀️ Modo Claro';
+                toggle.className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
                 localStorage.setItem('darkMode', 'true');
+                
+                // Efeito de "adormecer"
+                setTimeout(() => {
+                    body.style.background = 'linear-gradient(to bottom right, #1a202c, #2d3748)';
+                    setTimeout(() => {
+                        body.style.background = '';
+                    }, 500);
+                }, 100);
             }
+            
+            // Remover classe de transição após a animação
+            setTimeout(() => {
+                body.classList.remove('dark-mode-transition');
+            }, 600);
         }
 
         // Toggle campos de parcelamento
@@ -2220,7 +2375,7 @@ HTML_TEMPLATE = '''
                     <!-- Status e Versão -->
                     <div class="flex items-center gap-6 text-sm text-slate-400">
                         <div class="flex items-center gap-2">
-                            <div class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                            <div class="w-2 h-2 bg-green-400 rounded-full pulse-animation"></div>
                             <span>Sistema Online</span>
                         </div>
                         <div class="flex items-center gap-2">
