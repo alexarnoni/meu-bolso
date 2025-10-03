@@ -327,16 +327,6 @@ LOGIN_TEMPLATE = '''
             </form>
         </div>
         
-        <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <p class="text-sm text-yellow-800">
-                <strong>Usuário padrão:</strong><br>
-                Usuário: <code>admin</code><br>
-                Senha: <code>admin123</code>
-            </p>
-            <p class="text-xs text-yellow-600 mt-2">
-                ⚠️ Altere essas credenciais após o primeiro acesso!
-            </p>
-        </div>
         
         <div class="mt-6 text-center">
             <p class="text-xs text-gray-500">
