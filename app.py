@@ -458,7 +458,7 @@ LOGIN_TEMPLATE = '''
             <p class="text-xs text-gray-500">
                 © 2025 <strong class="text-gray-700">Meu Bolso</strong> - Desenvolvido por <strong class="text-blue-600">Alexandre Arnoni</strong>
             </p>
-        </div>
+    </div>
     </div>
     
     <script>
@@ -1657,13 +1657,18 @@ HTML_TEMPLATE = '''
             }
             
             try {
+                const dados = { nome, saldo_atual: saldo, cor };
+                console.log('Enviando dados:', dados); // Debug
+                
                 const response = await fetch('/api/contas', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ nome, saldo_atual: saldo, cor })
+                    body: JSON.stringify(dados)
                 });
                 
+                console.log('Status da resposta:', response.status); // Debug
                 const result = await response.json();
+                console.log('Resposta do servidor:', result); // Debug
                 
                 if (result.success) {
                     document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
@@ -1676,7 +1681,8 @@ HTML_TEMPLATE = '''
                     document.getElementById('erroConta').classList.remove('hidden');
                 }
             } catch (error) {
-                document.getElementById('erroConta').textContent = 'Erro ao criar conta';
+                console.error('Erro na requisição:', error); // Debug
+                document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
                 document.getElementById('erroConta').classList.remove('hidden');
             }
         }
@@ -2530,15 +2536,15 @@ def login():
         
         if action == 'login':
             # Login normal
-            username = request.form.get('username')
-            password = request.form.get('password')
-            
-            if verify_password(username, password):
+        username = request.form.get('username')
+        password = request.form.get('password')
+        
+        if verify_password(username, password):
                 # Login bem-sucedido
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
+            session['user_id'] = username
+            update_last_login(username)
+            return redirect(url_for('index'))
+        else:
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
     
@@ -2559,8 +2565,8 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
-                with get_db() as conn:
-                    cursor = conn.cursor()
+        with get_db() as conn:
+            cursor = conn.cursor()
                     
                     # Verificar se usuário já existe
                     cursor.execute('SELECT id FROM usuarios WHERE username = ?', (username,))
@@ -2738,7 +2744,6 @@ def api_toggle_usuario(id):
     return jsonify({'success': True})
 
 @app.route('/api/contas', methods=['GET', 'POST'])
-@login_required
 def api_contas():
     if request.method == 'POST':
         dados = request.json
