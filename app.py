@@ -282,17 +282,22 @@ def hash_password(password, salt):
     return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
 
 def verify_password(username, password):
+    """Verifica se a senha está correta"""
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
         result = cursor.fetchone()
         
-        if result:
-            stored_hash = result[0]
-            # Usar a função verify_password do security.py
-            from utils.security import verify_password as verify_password_security
-            return verify_password_security(password, stored_hash)
-        return False
+        if not result:
+            return False
+        
+        stored_hash = result[0]
+        try:
+            salt, hash_part = stored_hash.split(':')
+            computed = hashlib.sha256((password + salt).encode()).hexdigest()
+            return computed == hash_part
+        except:
+            return False
 
 def login_required(f):
     def decorated_function(*args, **kwargs):
