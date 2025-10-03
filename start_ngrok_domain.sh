@@ -4,27 +4,26 @@
 GREEN='\033[0;32m'
 BLUE='\033[0;34m'
 YELLOW='\033[1;33m'
+RED='\033[0;31m'
 NC='\033[0m' # No Color
+
+# Seu domínio ngrok
+NGROK_DOMAIN="spiflicated-michele-uninferentially.ngrok-free.dev"
 
 echo -e "${BLUE}========================================"
 echo -e "    MEU BOLSO - Iniciando com ngrok"
 echo -e "========================================${NC}"
+echo -e "${YELLOW}Domínio: $NGROK_DOMAIN${NC}"
 echo
 
 # Verificar se ngrok está instalado
 if ! command -v ngrok &> /dev/null; then
-    echo -e "${YELLOW}ngrok não encontrado. Instalando...${NC}"
-    
-    # Baixar ngrok
-    wget https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz
-    tar -xzf ngrok-v3-stable-linux-amd64.tgz
-    sudo mv ngrok /usr/local/bin/
-    rm ngrok-v3-stable-linux-amd64.tgz
-    
-    echo -e "${GREEN}ngrok instalado!${NC}"
-    echo -e "${YELLOW}IMPORTANTE: Configure sua authtoken do ngrok:${NC}"
-    echo "ngrok config add-authtoken SEU_TOKEN_AQUI"
-    echo
+    echo -e "${RED}ngrok não encontrado!${NC}"
+    echo "Instale o ngrok primeiro:"
+    echo "1. Acesse: https://ngrok.com/download"
+    echo "2. Baixe e instale"
+    echo "3. Configure sua authtoken"
+    exit 1
 fi
 
 # Verificar se o banco de dados existe e está inicializado
@@ -145,13 +144,23 @@ fi
 source venv/bin/activate
 pip install -r requirements.txt > /dev/null 2>&1
 
-echo -e "${GREEN}Iniciando aplicação na porta 5000...${NC}"
+echo -e "${GREEN}Banco de dados e dependências OK!${NC}"
+echo
+
+# Verificar se já existe um processo na porta 80
+if lsof -Pi :80 -sTCP:LISTEN -t >/dev/null ; then
+    echo -e "${YELLOW}Porta 80 já está em uso. Parando processo anterior...${NC}"
+    sudo pkill -f "python.*app.py" 2>/dev/null || true
+    sleep 2
+fi
+
+echo -e "${GREEN}Iniciando aplicação na porta 80...${NC}"
 echo -e "${BLUE}Usuário: admin${NC}"
 echo -e "${BLUE}Senha: admin123${NC}"
 echo
 
-# Iniciar aplicação em background
-python3 app.py &
+# Iniciar aplicação em background com sudo (necessário para porta 80)
+sudo python3 app.py &
 APP_PID=$!
 
 # Aguardar aplicação iniciar
@@ -160,21 +169,53 @@ sleep 3
 echo -e "${GREEN}Aplicação iniciada! PID: $APP_PID${NC}"
 echo
 
-# Iniciar ngrok na porta 5000
-echo -e "${BLUE}Iniciando ngrok na porta 5000...${NC}"
-echo -e "${YELLOW}URL pública será exibida abaixo:${NC}"
+# Verificar se ngrok já está rodando
+if pgrep -f "ngrok" > /dev/null; then
+    echo -e "${YELLOW}ngrok já está rodando. Parando processo anterior...${NC}"
+    pkill -f "ngrok" 2>/dev/null || true
+    sleep 2
+fi
+
+echo -e "${BLUE}Iniciando ngrok com domínio: $NGROK_DOMAIN${NC}"
+echo -e "${YELLOW}Aguarde alguns segundos para o ngrok inicializar...${NC}"
 echo
 
-ngrok http 5000 --log=stdout
+# Iniciar ngrok com domínio específico
+ngrok http 80 --domain=$NGROK_DOMAIN --log=stdout &
+NGROK_PID=$!
+
+# Aguardar ngrok inicializar
+sleep 5
+
+echo -e "${GREEN}========================================${NC}"
+echo -e "${GREEN}    APLICAÇÃO RODANDO!${NC}"
+echo -e "${GREEN}========================================${NC}"
+echo -e "${BLUE}URL Pública: https://$NGROK_DOMAIN${NC}"
+echo -e "${BLUE}URL Local: http://localhost:80${NC}"
+echo
+echo -e "${YELLOW}Credenciais:${NC}"
+echo -e "  Usuário: ${GREEN}admin${NC}"
+echo -e "  Senha: ${GREEN}admin123${NC}"
+echo
+echo -e "${YELLOW}Para parar: Ctrl+C${NC}"
+echo
 
 # Função de limpeza ao sair
 cleanup() {
     echo
-    echo -e "${YELLOW}Parando aplicação...${NC}"
-    kill $APP_PID 2>/dev/null
-    echo -e "${GREEN}Aplicação parada!${NC}"
+    echo -e "${YELLOW}Parando aplicação e ngrok...${NC}"
+    sudo kill $APP_PID 2>/dev/null || true
+    kill $NGROK_PID 2>/dev/null || true
+    sudo pkill -f "python.*app.py" 2>/dev/null || true
+    pkill -f "ngrok" 2>/dev/null || true
+    echo -e "${GREEN}Aplicação e ngrok parados!${NC}"
     exit 0
 }
 
 # Capturar Ctrl+C
 trap cleanup SIGINT SIGTERM
+
+# Manter script rodando
+while true; do
+    sleep 1
+done
