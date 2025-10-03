@@ -19,12 +19,12 @@ resumo_bp = Blueprint('resumo', __name__)
 
 @resumo_bp.route('/api/resumo')
 def api_resumo():
-    mes = request.args.get('mes', type=int)
-    ano = request.args.get('ano', type=int)
     user_id = session.get('user_id')
-    
     if not user_id:
         return jsonify({'error': 'Usuário não autenticado'}), 401
+    
+    mes = request.args.get('mes', type=int)
+    ano = request.args.get('ano', type=int)
     
     with get_db() as conn:
         cursor = conn.cursor()
@@ -64,10 +64,14 @@ def api_resumo():
         cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
         contas = [dict(row) for row in cursor.fetchall()]
     
-    return jsonify({
+    resultado = {
         'receitas': receitas,
         'despesas': despesas,
         'economia': economia,
         'saldo': saldo,
         'contas': contas
-    })
+    }
+    
+    print(f"Resumo retornado: {resultado}")  # Debug
+    
+    return jsonify(resultado)

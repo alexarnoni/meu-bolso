@@ -38,7 +38,7 @@ app.register_blueprint(transferencias_bp)
 app.register_blueprint(temas_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
-app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
@@ -259,12 +259,12 @@ def init_db():
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
             # Criar usuário padrão: admin / admin123
-            salt = secrets.token_hex(16)
-            password_hash = hashlib.pbkdf2_hmac('sha256', b'admin123', salt.encode(), 100000).hex()
+            from utils.security import hash_password as hash_password_security
+            password_hash = hash_password_security('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt) 
                 VALUES (?, ?, ?)
-            ''', ('admin', password_hash, salt))
+            ''', ('admin', password_hash, ''))
         
         # Índices para melhor performance
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
@@ -282,16 +282,22 @@ def hash_password(password, salt):
     return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
 
 def verify_password(username, password):
+    """Verifica se a senha está correta"""
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ? AND ativo = 1', (username,))
+        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
         result = cursor.fetchone()
         
-        if result:
-            stored_hash, salt = result
-            password_hash = hash_password(password, salt)
-            return password_hash == stored_hash
-        return False
+        if not result:
+            return False
+        
+        stored_hash = result[0]
+        try:
+            salt, hash_part = stored_hash.split(':')
+            computed = hashlib.sha256((password + salt).encode()).hexdigest()
+            return computed == hash_part
+        except:
+            return False
 
 def login_required(f):
     def decorated_function(*args, **kwargs):
@@ -1420,66 +1426,114 @@ HTML_TEMPLATE = '''
         }
 
         async function carregarCategorias() {
-            const res = await fetch('/api/categorias');
-            const categorias = await res.json();
-            
-            // Atualizar estatística
-            document.getElementById('totalCategorias').textContent = categorias.length;
-            
-            // Atualizar select
-            const select = document.getElementById('categoria');
-            select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-            
-            // Atualizar lista visual de categorias
-            const listaCat = document.getElementById('listaCategorias');
-            listaCat.innerHTML = categorias.map(cat => 
-                `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
-            ).join('');
+            try {
+                const res = await fetch('/api/categorias');
+                console.log('Resposta da API categorias:', res.status); // Debug
+                
+                if (!res.ok) {
+                    console.error('Erro na API categorias:', res.status, res.statusText);
+                    return;
+                }
+                
+                const categorias = await res.json();
+                console.log('Categorias carregadas:', categorias); // Debug
+                
+                // Atualizar estatística
+                document.getElementById('totalCategorias').textContent = categorias.length;
+                
+                // Atualizar select
+                const select = document.getElementById('categoria');
+                if (select) {
+                    select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+                }
+                
+                // Atualizar lista visual de categorias
+                const listaCat = document.getElementById('listaCategorias');
+                if (listaCat) {
+                    listaCat.innerHTML = categorias.map(cat => 
+                        `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
+                    ).join('');
+                }
+            } catch (error) {
+                console.error('Erro ao carregar categorias:', error);
+            }
         }
 
         async function carregarContas() {
             try {
-            const res = await fetch('/api/contas');
-            const contas = await res.json();
+                console.log('Carregando contas...'); // Debug
+                const res = await fetch('/api/contas');
                 
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                
+                const contas = await res.json();
                 console.log('Contas carregadas:', contas); // Debug
-            
-            // Atualizar select de contas
-            const select = document.getElementById('conta');
+                
+                // Atualizar select de contas
+                const select = document.getElementById('conta');
                 if (select) {
-            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                    if (contas && contas.length > 0) {
+                        select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                        console.log('Select de contas atualizado com', contas.length, 'contas'); // Debug
+                    } else {
+                        select.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+                        console.log('Nenhuma conta encontrada'); // Debug
+                    }
+                } else {
+                    console.error('Elemento select com id "conta" não encontrado'); // Debug
                 }
                 
                 // Atualizar lista de contas no modal
                 const listaContainer = document.getElementById('listaContas');
                 if (listaContainer) {
-                    listaContainer.innerHTML = contas.map(conta => `
-                        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                            <div class="flex items-center gap-3">
-                                <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                                <div>
-                                    <span class="font-semibold text-slate-800">${conta.nome}</span>
-                                    <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                    if (contas && contas.length > 0) {
+                        listaContainer.innerHTML = contas.map(conta => `
+                            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                                    <div>
+                                        <span class="font-semibold text-slate-800">${conta.nome}</span>
+                                        <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                        ✏️
+                                    </button>
+                                    <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                        🗑️
+                                    </button>
                                 </div>
                             </div>
-                            <div class="flex gap-2">
-                                <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                                    ✏️
-                                </button>
-                                <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                                    🗑️
-                                </button>
-                            </div>
-                        </div>
-                    `).join('');
+                        `).join('');
+                    } else {
+                        listaContainer.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma conta cadastrada</p>';
+                    }
                 }
             } catch (error) {
                 console.error('Erro ao carregar contas:', error);
+                // Mostrar erro no select de contas
+                const select = document.getElementById('conta');
+                if (select) {
+                    select.innerHTML = '<option value="">Erro ao carregar contas</option>';
+                }
             }
         }
 
         function atualizarDashboardContas(contas) {
             const container = document.getElementById('dashboardContas');
+            if (!container) {
+                console.error('Container dashboardContas não encontrado');
+                return;
+            }
+            
+            if (!contas || contas.length === 0) {
+                container.innerHTML = '<p class="text-gray-500">Nenhuma conta encontrada</p>';
+                return;
+            }
+            
             container.innerHTML = contas.map(conta => `
                 <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
                     <div class="flex items-center justify-between mb-2">
@@ -1694,8 +1748,8 @@ HTML_TEMPLATE = '''
                     document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
                     document.getElementById('sucessoConta').classList.remove('hidden');
                     document.getElementById('formConta').reset();
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
@@ -1765,8 +1819,8 @@ HTML_TEMPLATE = '''
                     resetarFormularioContas();
                     
                     // Recarregar contas
-                    carregarContas();
-                    carregarDados();
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } else {
                     alert('Erro ao atualizar conta: ' + result.error);
                 }
@@ -1804,8 +1858,8 @@ HTML_TEMPLATE = '''
             if (confirm('Tem certeza que deseja deletar esta conta?')) {
                 try {
                     await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
                 } catch (error) {
                     alert('Erro ao deletar conta');
                 }
@@ -2497,6 +2551,11 @@ HTML_TEMPLATE = '''
 
         // Carregar dados ao iniciar
         carregarDados();
+        
+        // Garantir que as contas sejam carregadas no dropdown de transações
+        setTimeout(() => {
+            carregarContas();
+        }, 100);
     </script>
     
     <!-- Rodapé Profissional -->
@@ -2704,12 +2763,11 @@ def login():
                         return render_template_string(LOGIN_TEMPLATE), 400
                     
                     # Criar novo usuário
-                    salt = secrets.token_hex(16)
-                    password_hash = hash_password(password, salt)
+                    password_hash = hash_password(password)
                     cursor.execute('''
                         INSERT INTO usuarios (username, password_hash, salt)
                         VALUES (?, ?, ?)
-                    ''', (username, password_hash, salt))
+                    ''', (username, password_hash, ''))
                 
                 # Fazer login automaticamente
                 session['user_id'] = username
@@ -2753,6 +2811,7 @@ def api_categorias():
         cursor = conn.cursor()
         cursor.execute('SELECT nome FROM categorias ORDER BY nome')
         categorias = [row['nome'] for row in cursor.fetchall()]
+        print(f"Categorias encontradas: {categorias}")  # Debug
     
     return jsonify(categorias)
 
@@ -2800,18 +2859,21 @@ def api_change_password():
     if len(nova_senha) < 6:
         return jsonify({'success': False, 'error': 'Nova senha deve ter pelo menos 6 caracteres'}), 400
     
-    # Verificar senha atual
-    username = session.get('user_id')
-    if not verify_password(username, senha_atual):
-        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 400
+    user_id = session.get('user_id')
     
-    # Atualizar senha
+    # Verificar senha atual
+    if not verify_password(user_id, senha_atual):
+        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
+    
+    # Atualizar senha com hash correto
     with get_db() as conn:
         cursor = conn.cursor()
-        salt = secrets.token_hex(16)
-        password_hash = hash_password(nova_senha, salt)
-        cursor.execute('UPDATE usuarios SET password_hash = ?, salt = ? WHERE username = ?', 
-                      (password_hash, salt, username))
+        password_hash = hash_password(nova_senha)
+        cursor.execute('''
+            UPDATE usuarios 
+            SET password_hash = ?
+            WHERE username = ?
+        ''', (password_hash, user_id))
     
     return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
 
@@ -2877,4 +2939,4 @@ def api_toggle_usuario(id):
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=80, debug=False)
+    app.run(host='0.0.0.0', port=5000, debug=True)

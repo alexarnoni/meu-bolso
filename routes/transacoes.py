@@ -64,6 +64,14 @@ def api_transacoes():
                         parcela_id,
                         dados['valor_total']
                     ))
+                    
+                    # Atualizar saldo da conta para cada parcela
+                    if dados['tipo'] == 'receita':
+                        cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', 
+                                     (valor_parcela, dados['conta_id']))
+                    elif dados['tipo'] == 'despesa':
+                        cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', 
+                                     (valor_parcela, dados['conta_id']))
             else:
                 # Transação normal
                 cursor.execute('''
@@ -80,6 +88,14 @@ def api_transacoes():
                     dados['ano'],
                     dados['pago']
                 ))
+                
+                # Atualizar saldo da conta
+                if dados['tipo'] == 'receita':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', 
+                                 (dados['valor'], dados['conta_id']))
+                elif dados['tipo'] == 'despesa':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', 
+                                 (dados['valor'], dados['conta_id']))
         
         return jsonify({'success': True})
     
@@ -115,6 +131,20 @@ def api_deletar_transacao(id):
     user_id = session.get('user_id')
     with get_db() as conn:
         cursor = conn.cursor()
+        
+        # Buscar a transação antes de deletar para reverter o saldo
+        cursor.execute('SELECT tipo, valor, conta_id FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
+        transacao = cursor.fetchone()
+        
+        if transacao:
+            # Reverter o saldo da conta
+            if transacao['tipo'] == 'receita':
+                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', 
+                             (transacao['valor'], transacao['conta_id']))
+            elif transacao['tipo'] == 'despesa':
+                cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', 
+                             (transacao['valor'], transacao['conta_id']))
+        
         cursor.execute('DELETE FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
     
     return jsonify({'success': True})
@@ -124,6 +154,29 @@ def api_toggle_transacao(id):
     user_id = session.get('user_id')
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ? AND user_id = ?', (id, user_id))
+        
+        # Buscar a transação atual
+        cursor.execute('SELECT tipo, valor, conta_id, pago FROM transacoes WHERE id = ? AND user_id = ?', (id, user_id))
+        transacao = cursor.fetchone()
+        
+        if transacao:
+            # Atualizar o status da transação
+            cursor.execute('UPDATE transacoes SET pago = NOT pago WHERE id = ? AND user_id = ?', (id, user_id))
+            
+            # Atualizar o saldo da conta baseado na mudança de status
+            if transacao['pago']:  # Se estava pago e agora não está mais
+                if transacao['tipo'] == 'receita':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', 
+                                 (transacao['valor'], transacao['conta_id']))
+                elif transacao['tipo'] == 'despesa':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', 
+                                 (transacao['valor'], transacao['conta_id']))
+            else:  # Se não estava pago e agora está
+                if transacao['tipo'] == 'receita':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ?', 
+                                 (transacao['valor'], transacao['conta_id']))
+                elif transacao['tipo'] == 'despesa':
+                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ?', 
+                                 (transacao['valor'], transacao['conta_id']))
     
     return jsonify({'success': True})

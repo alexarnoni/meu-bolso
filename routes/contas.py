@@ -19,6 +19,10 @@ contas_bp = Blueprint('contas', __name__)
 
 @contas_bp.route('/api/contas', methods=['GET', 'POST'])
 def api_contas():
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'error': 'Usuário não autenticado'}), 401
+    
     if request.method == 'POST':
         dados = request.json
         print(f"Dados recebidos: {dados}")  # Debug
@@ -61,6 +65,10 @@ def api_contas():
 
 @contas_bp.route('/api/contas/<int:id>', methods=['PUT', 'DELETE'])
 def api_gerenciar_conta(id):
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'error': 'Usuário não autenticado'}), 401
+    
     if request.method == 'PUT':
         # Atualizar conta
         dados = request.json
@@ -102,6 +110,10 @@ def api_gerenciar_conta(id):
 
 @contas_bp.route('/api/contas/saldos', methods=['POST'])
 def api_atualizar_saldos():
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'error': 'Usuário não autenticado'}), 401
+    
     dados = request.json
     alteracoes = dados['alteracoes']
     
