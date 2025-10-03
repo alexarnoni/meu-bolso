@@ -2369,7 +2369,7 @@ HTML_TEMPLATE = '''
                     <!-- Copyright -->
                     <div class="text-slate-400 text-sm">
                         <p>© 2025 <strong class="text-white">Meu Bolso</strong> - Sistema de Controle Financeiro</p>
-                        <p class="mt-1">Desenvolvido com ❤️ por <strong class="text-blue-400">Alexandre Arnoni</strong></p>
+                        <p class="mt-1">Desenvolvido por <strong class="text-blue-400">Alexandre Arnoni</strong></p>
                     </div>
 
                     <!-- Status e Versão -->
