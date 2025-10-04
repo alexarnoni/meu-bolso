@@ -849,6 +849,10 @@ HTML_TEMPLATE = '''
                     <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         🔐 Alterar Senha
                     </button>
+                    <!-- BOTÃO ADMIN - só aparece para admin -->
+                    <a href="/admin" id="btnAdmin" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm hidden">
+                        🔐 Painel Admin
+                    </a>
                     <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm">
                         🚪 Sair
                     </button>
@@ -2613,6 +2617,11 @@ HTML_TEMPLATE = '''
                 if (response.ok) {
                     const data = await response.json();
                     document.getElementById('usernameDisplay').textContent = data.username;
+                    
+                    // Mostrar botão admin apenas para admin
+                    if (data.username === 'admin') {
+                        document.getElementById('btnAdmin').classList.remove('hidden');
+                    }
                 }
             } catch (error) {
                 console.error('Erro ao carregar nome do usuário:', error);
