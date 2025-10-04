@@ -67,16 +67,6 @@ def admin_stats():
         ''')
         transacoes_7d = cursor.fetchone()['total']
         
-        # Volume total movimentado
-        cursor.execute('SELECT SUM(valor) as total FROM transacoes')
-        volume_total = cursor.fetchone()['total'] or 0
-        
-        # Volume nos últimos 7 dias
-        cursor.execute('''
-            SELECT SUM(valor) as total FROM transacoes 
-            WHERE criado_em >= datetime('now', '-7 days')
-        ''')
-        volume_7d = cursor.fetchone()['total'] or 0
         
         # Usuários ativos (logaram nos últimos 7 dias)
         cursor.execute('''
@@ -93,8 +83,6 @@ def admin_stats():
         'novos_users_7d': novos_users_7d,
         'total_transacoes': total_transacoes,
         'transacoes_7d': transacoes_7d,
-        'volume_total': float(volume_total),
-        'volume_7d': float(volume_7d),
         'users_ativos': users_ativos,
         'taxa_atividade': round(taxa_atividade, 1)
     })
@@ -114,8 +102,7 @@ def admin_users():
                 u.ultimo_login,
                 COUNT(DISTINCT t.id) as total_transacoes,
                 COUNT(DISTINCT c.id) as total_contas,
-                COUNT(DISTINCT cat.id) as total_categorias,
-                COALESCE(SUM(t.valor), 0) as volume_total
+                COUNT(DISTINCT cat.id) as total_categorias
             FROM usuarios u
             LEFT JOIN transacoes t ON u.username = t.user_id
             LEFT JOIN contas c ON u.username = c.user_id AND c.ativo = 1
@@ -127,7 +114,6 @@ def admin_users():
         usuarios = []
         for row in cursor.fetchall():
             usuario = dict(row)
-            usuario['volume_total'] = float(usuario['volume_total'])
             usuarios.append(usuario)
     
     return jsonify(usuarios)
@@ -150,9 +136,8 @@ def admin_user_details(username):
         cursor.execute('''
             SELECT 
                 COUNT(*) as total_transacoes,
-                COALESCE(SUM(valor), 0) as volume_total,
-                COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) as total_receitas,
-                COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END), 0) as total_despesas
+                COUNT(CASE WHEN tipo = 'receita' THEN 1 END) as qtd_receitas,
+                COUNT(CASE WHEN tipo = 'despesa' THEN 1 END) as qtd_despesas
             FROM transacoes WHERE user_id = ?
         ''', (username,))
         stats = dict(cursor.fetchone())
@@ -383,7 +368,7 @@ ADMIN_TEMPLATE = '''
         </div>
 
         <!-- Cards de Métricas -->
-        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
             <div class="stat-card bg-white p-6 rounded-lg shadow-lg border-l-4 border-blue-500">
                 <div class="flex items-center justify-between">
                     <div>
@@ -403,17 +388,6 @@ ADMIN_TEMPLATE = '''
                         <p id="novasTransacoes" class="text-sm text-green-600 mt-1">+0 (7d)</p>
                     </div>
                     <div class="text-5xl">📈</div>
-                </div>
-            </div>
-
-            <div class="stat-card bg-white p-6 rounded-lg shadow-lg border-l-4 border-purple-500">
-                <div class="flex items-center justify-between">
-                    <div>
-                        <p class="text-sm text-slate-600 font-medium">💰 Volume</p>
-                        <p id="volumeTotal" class="text-3xl font-bold text-slate-800 mt-2">R$ 0</p>
-                        <p id="volumeSemanal" class="text-sm text-green-600 mt-1">R$ 0 (7d)</p>
-                    </div>
-                    <div class="text-5xl">💰</div>
                 </div>
             </div>
 
@@ -459,7 +433,6 @@ ADMIN_TEMPLATE = '''
                             <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Criado</th>
                             <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Último Login</th>
                             <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Transações</th>
-                            <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Volume</th>
                             <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Status</th>
                             <th class="px-4 py-3 text-left text-sm font-semibold text-slate-700">Ações</th>
                         </tr>
@@ -555,9 +528,6 @@ ADMIN_TEMPLATE = '''
             document.getElementById('totalTransacoes').textContent = stats.total_transacoes.toLocaleString();
             document.getElementById('novasTransacoes').textContent = `+${stats.transacoes_7d} (7d)`;
             
-            document.getElementById('volumeTotal').textContent = formatarMoeda(stats.volume_total);
-            document.getElementById('volumeSemanal').textContent = `${formatarMoeda(stats.volume_7d)} (7d)`;
-            
             document.getElementById('usersAtivos').textContent = stats.users_ativos;
             document.getElementById('taxaAtividade').textContent = `${stats.taxa_atividade}%`;
         }
@@ -572,7 +542,7 @@ ADMIN_TEMPLATE = '''
             const tbody = document.getElementById('tabelaUsuarios');
             
             if (usuarios.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="8" class="px-4 py-8 text-center text-slate-500">Nenhum usuário encontrado</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="7" class="px-4 py-8 text-center text-slate-500">Nenhum usuário encontrado</td></tr>';
                 return;
             }
             
@@ -586,7 +556,6 @@ ADMIN_TEMPLATE = '''
                     <td class="px-4 py-3 text-sm text-slate-600">${formatarData(u.criado_em)}</td>
                     <td class="px-4 py-3 text-sm text-slate-600">${u.ultimo_login ? formatarData(u.ultimo_login) : 'Nunca'}</td>
                     <td class="px-4 py-3 text-sm text-slate-700">${u.total_transacoes}</td>
-                    <td class="px-4 py-3 text-sm font-semibold text-slate-700">${formatarMoeda(u.volume_total)}</td>
                     <td class="px-4 py-3">
                         <span class="px-2 py-1 text-xs rounded-full ${u.ativo ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}">
                             ${u.ativo ? '🟢 Ativo' : '🔴 Inativo'}
@@ -627,12 +596,11 @@ ADMIN_TEMPLATE = '''
                 </div>
                 
                 <div class="bg-blue-50 p-4 rounded-lg">
-                    <h3 class="font-bold text-lg text-slate-800 mb-3">📊 Estatísticas</h3>
+                    <h3 class="font-bold text-lg text-slate-800 mb-3">📊 Estatísticas de Uso</h3>
                     <div class="grid grid-cols-2 gap-3 text-sm">
                         <div><strong>Total Transações:</strong> ${user.stats.total_transacoes}</div>
-                        <div><strong>Volume Total:</strong> ${formatarMoeda(user.stats.volume_total)}</div>
-                        <div><strong>Total Receitas:</strong> ${formatarMoeda(user.stats.total_receitas)}</div>
-                        <div><strong>Total Despesas:</strong> ${formatarMoeda(user.stats.total_despesas)}</div>
+                        <div><strong>Receitas:</strong> ${user.stats.qtd_receitas}</div>
+                        <div><strong>Despesas:</strong> ${user.stats.qtd_despesas}</div>
                         <div><strong>Contas:</strong> ${user.stats.total_contas}</div>
                         <div><strong>Categorias:</strong> ${user.stats.total_categorias}</div>
                         <div><strong>Metas:</strong> ${user.stats.total_metas}</div>
