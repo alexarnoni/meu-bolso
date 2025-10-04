@@ -859,6 +859,76 @@ HTML_TEMPLATE = '''
             background-color: #2c5282 !important;
             color: #f7fafc !important;
         }
+        
+        /* Sistema de Abas */
+        .tabs-container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+
+        .tabs-header {
+            display: flex;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 0;
+            overflow-x: auto;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 1.25rem 2rem;
+            background: transparent;
+            border: none;
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+            min-width: fit-content;
+        }
+
+        .tab-button:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+
+        .tab-button.active {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            border-bottom-color: white;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Modo escuro para abas */
+        .dark-mode .tabs-container {
+            background: #2d3748 !important;
+            border-color: #4a5568 !important;
+        }
+
+        /* Responsivo */
+        @media (max-width: 768px) {
+            .tabs-header {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+            }
+            
+            .tab-button {
+                font-size: 0.875rem;
+                padding: 1rem 1.5rem;
+            }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen">
@@ -871,14 +941,8 @@ HTML_TEMPLATE = '''
                     <div class="text-sm text-slate-600 bg-blue-50 px-4 py-2 rounded-lg">
                         <span class="font-semibold">👤 <span id="usernameDisplay">Usuário</span></span>
                     </div>
-                    <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
-                        <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
-                    </div>
-                        <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm">
-                            🌙 Modo Noturno
-                        </button>
-                    <button onclick="abrirModalContas()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm">
-                        🏦 Contas
+                    <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm">
+                        🌙 Modo Noturno
                     </button>
                     <a href="/perfil" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
                         ⚙️ Meu Perfil
@@ -892,9 +956,91 @@ HTML_TEMPLATE = '''
                     </button>
                 </div>
             </div>
-            
-            <!-- Filtro de mês -->
-            <div class="flex flex-wrap gap-4 mb-4">
+        </div>
+
+        <!-- Sistema de Abas -->
+        <div class="tabs-container">
+            <!-- Header das Abas -->
+            <div class="tabs-header">
+                <button class="tab-button active" onclick="switchTab('resumo')" id="tab-resumo">
+                    💵 Resumo
+                </button>
+                <button class="tab-button" onclick="switchTab('contas')" id="tab-contas">
+                    💳 Contas & Transações
+                </button>
+                <button class="tab-button" onclick="switchTab('investimentos')" id="tab-investimentos">
+                    📈 Investimentos
+                </button>
+                <button class="tab-button" onclick="switchTab('relatorios')" id="tab-relatorios">
+                    📊 Relatórios
+                </button>
+            </div>
+
+            <!-- Conteúdo das Abas -->
+            <div class="p-6">
+                <!-- ABA 1: RESUMO -->
+                <div id="content-resumo" class="tab-content active">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📊 Visão Geral</h2>
+                    
+                    <!-- Cards de Resumo -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                            <p class="text-sm text-green-600 font-medium mb-1">💵 Receitas</p>
+                            <p id="resumo-totalReceitas" class="text-2xl font-bold text-green-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-lg border-2 border-red-200">
+                            <p class="text-sm text-red-600 font-medium mb-1">💸 Despesas</p>
+                            <p id="resumo-totalDespesas" class="text-2xl font-bold text-red-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg border-2 border-blue-200">
+                            <p class="text-sm text-blue-600 font-medium mb-1">📊 Economia</p>
+                            <p id="resumo-totalEconomia" class="text-2xl font-bold text-blue-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
+                            <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
+                            <p id="resumo-saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                        </div>
+                    </div>
+
+                    <!-- Dashboard de Contas (Resumido) -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-bold text-slate-800">🏦 Minhas Contas</h3>
+                            <a href="#" onclick="switchTab('contas'); return false;" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                Ver todas →
+                            </a>
+                        </div>
+                        <div id="resumo-dashboardContas" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <!-- Será preenchido via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Últimas Transações -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-bold text-slate-800">📋 Últimas Transações</h3>
+                            <a href="#" onclick="switchTab('contas'); return false;" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                Ver todas →
+                            </a>
+                        </div>
+                        <div id="resumo-ultimasTransacoes" class="space-y-2">
+                            <!-- Será preenchido via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Gráfico Pizza -->
+                    <div class="bg-white rounded-lg shadow-lg p-6">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">📊 Gastos por Categoria</h3>
+                        <div class="relative h-64">
+                            <canvas id="resumo-chartCategorias"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ABA 2: CONTAS & TRANSAÇÕES -->
+                <div id="content-contas" class="tab-content">
+                    <!-- Filtro de mês -->
+                    <div class="flex flex-wrap gap-4 mb-4">
                 <select id="mesSelect" class="px-4 py-2 border-2 border-slate-300 rounded-lg">
                     <option value="">Todos os meses</option>
                     <option value="1">Janeiro</option>
@@ -940,66 +1086,6 @@ HTML_TEMPLATE = '''
                 <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
                     <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
                     <p id="saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
-                </div>
-            </div>
-
-            <!-- Comparativo Mês Anterior -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-xl font-bold text-slate-800">📊 Comparativo com Mês Anterior</h3>
-                    <div class="flex items-center gap-2 text-sm text-slate-600">
-                        <span class="w-3 h-3 bg-green-500 rounded-full"></span>
-                        <span>Melhoria</span>
-                        <span class="w-3 h-3 bg-red-500 rounded-full ml-4"></span>
-                        <span>Piora</span>
-                    </div>
-                </div>
-                
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="comparativoCards">
-                    <!-- Cards serão carregados via JavaScript -->
-                </div>
-            </div>
-
-            <!-- Gráficos -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                <!-- Gráfico de Gastos por Categoria -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-semibold text-slate-800">📊 Gastos por Categoria</h3>
-                        <button onclick="toggleChartType('categoria')" class="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
-                            🔄 Alternar
-                        </button>
-                    </div>
-                    <div class="relative h-64">
-                        <canvas id="chartCategorias"></canvas>
-                    </div>
-                </div>
-
-                <!-- Gráfico de Comparativo Mensal -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-semibold text-slate-800">📈 Comparativo Mensal</h3>
-                        <button onclick="toggleChartType('mensal')" class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
-                            🔄 Alternar
-                        </button>
-                    </div>
-                    <div class="relative h-64">
-                        <canvas id="chartMensal"></canvas>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Metas de Economia -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-xl font-bold text-slate-800">🎯 Metas de Economia</h3>
-                    <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
-                        ➕ Nova Meta
-                    </button>
-                </div>
-                
-                <div id="metasContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <!-- Metas serão carregadas via JavaScript -->
                 </div>
             </div>
 
@@ -1162,6 +1248,86 @@ HTML_TEMPLATE = '''
                     </div>
                     <div id="listaPagas" class="space-y-2 max-h-96 overflow-y-auto">
                         <!-- Será preenchido via JS -->
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+                <!-- ABA 3: INVESTIMENTOS (Vazio por enquanto) -->
+                <div id="content-investimentos" class="tab-content">
+                    <div class="text-center py-16">
+                        <div class="text-6xl mb-4">📈</div>
+                        <h2 class="text-2xl font-bold text-slate-800 mb-2">Investimentos</h2>
+                        <p class="text-slate-600 mb-6">Esta funcionalidade será implementada na próxima sprint!</p>
+                        <div class="inline-block px-6 py-3 bg-blue-100 text-blue-700 rounded-lg">
+                            🚧 Em construção
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ABA 4: RELATÓRIOS -->
+                <div id="content-relatorios" class="tab-content">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📊 Análises e Relatórios</h2>
+                    
+                    <!-- Comparativo Mês Anterior -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-bold text-slate-800">📊 Comparativo com Mês Anterior</h3>
+                            <div class="flex items-center gap-2 text-sm text-slate-600">
+                                <span class="w-3 h-3 bg-green-500 rounded-full"></span>
+                                <span>Melhoria</span>
+                                <span class="w-3 h-3 bg-red-500 rounded-full ml-4"></span>
+                                <span>Piora</span>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="comparativoCards">
+                            <!-- Cards serão carregados via JavaScript -->
+                        </div>
+                    </div>
+
+                    <!-- Gráficos -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                        <!-- Gráfico de Gastos por Categoria -->
+                        <div class="bg-white rounded-lg shadow-lg p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-semibold text-slate-800">📊 Gastos por Categoria</h3>
+                                <button onclick="toggleChartType('categoria')" class="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
+                                    🔄 Alternar
+                                </button>
+                            </div>
+                            <div class="relative h-64">
+                                <canvas id="chartCategorias"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Gráfico de Comparativo Mensal -->
+                        <div class="bg-white rounded-lg shadow-lg p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-semibold text-slate-800">📈 Comparativo Mensal</h3>
+                                <button onclick="toggleChartType('mensal')" class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
+                                    🔄 Alternar
+                                </button>
+                            </div>
+                            <div class="relative h-64">
+                                <canvas id="chartMensal"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metas de Economia -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-bold text-slate-800">🎯 Metas de Economia</h3>
+                            <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                                ➕ Nova Meta
+                            </button>
+                        </div>
+                        
+                        <div id="metasContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <!-- Metas serão carregadas via JavaScript -->
+                        </div>
                     </div>
                 </div>
             </div>
@@ -2856,7 +3022,160 @@ HTML_TEMPLATE = '''
             }
         }
 
+        // ===== FUNÇÕES DO SISTEMA DE ABAS =====
+        
+        // Função para trocar de aba
+        function switchTab(tabName) {
+            // Remover active de todos os botões e conteúdos
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Adicionar active no botão e conteúdo selecionado
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            document.getElementById(`content-${tabName}`).classList.add('active');
+            
+            // Carregar dados específicos da aba
+            if (tabName === 'resumo') {
+                carregarResumo();
+            } else if (tabName === 'relatorios') {
+                carregarComparativo();
+                criarGraficoCategorias();
+                criarGraficoMensal();
+                carregarMetas();
+            }
+        }
+
+        // Função para carregar dados do resumo
+        async function carregarResumo() {
+            try {
+                const res = await fetch('/api/resumo');
+                const resumo = await res.json();
+                
+                // Atualizar cards do resumo
+                document.getElementById('resumo-totalReceitas').textContent = formatarMoeda(resumo.receitas);
+                document.getElementById('resumo-totalDespesas').textContent = formatarMoeda(resumo.despesas);
+                document.getElementById('resumo-totalEconomia').textContent = formatarMoeda(resumo.economia);
+                document.getElementById('resumo-saldoAtual').textContent = formatarMoeda(resumo.saldo);
+                
+                // Dashboard de contas (resumido)
+                const containerResumo = document.getElementById('resumo-dashboardContas');
+                if (resumo.contas && resumo.contas.length > 0) {
+                    containerResumo.innerHTML = resumo.contas.slice(0, 4).map(conta => `
+                        <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                            </div>
+                            <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(conta.saldo_atual)}
+                            </p>
+                        </div>
+                    `).join('');
+                }
+                
+                // Últimas 5 transações
+                const resTransacoes = await fetch('/api/transacoes');
+                const transacoes = await resTransacoes.json();
+                const ultimas = transacoes.slice(0, 5);
+                
+                const containerTransacoes = document.getElementById('resumo-ultimasTransacoes');
+                if (ultimas.length > 0) {
+                    containerTransacoes.innerHTML = ultimas.map(t => `
+                        <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50' : 'bg-red-50'} border">
+                            <div class="flex-1">
+                                <span class="font-semibold text-slate-800 text-sm">${t.descricao}</span>
+                                <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full ml-2">${t.categoria}</span>
+                            </div>
+                            <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'}">
+                                ${formatarMoeda(t.valor)}
+                            </span>
+                        </div>
+                    `).join('');
+                } else {
+                    containerTransacoes.innerHTML = '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>';
+                }
+                
+                // Gráfico de categorias (resumo)
+                criarGraficoResumo();
+            } catch (error) {
+                console.error('Erro ao carregar resumo:', error);
+            }
+        }
+
+        // Criar gráfico do resumo
+        let chartResumo = null;
+        async function criarGraficoResumo() {
+            const ctx = document.getElementById('resumo-chartCategorias');
+            if (!ctx) return;
+            
+            if (chartResumo) {
+                chartResumo.destroy();
+            }
+
+            try {
+                const mes = new Date().getMonth() + 1;
+                const ano = new Date().getFullYear();
+                
+                const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
+                const dados = await response.json();
+
+                const cores = [
+                    '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', 
+                    '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
+                ];
+
+                chartResumo = new Chart(ctx.getContext('2d'), {
+                    type: 'pie',
+                    data: {
+                        labels: dados.labels,
+                        datasets: [{
+                            data: dados.values,
+                            backgroundColor: cores.slice(0, dados.labels.length),
+                            borderColor: cores.slice(0, dados.labels.length),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 15,
+                                    usePointStyle: true,
+                                    font: { size: 11 }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const valor = context.parsed;
+                                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentual = ((valor / total) * 100).toFixed(1);
+                                        return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de categorias:', error);
+            }
+        }
+
+        // ===== FIM DAS FUNÇÕES DE ABAS =====
+
         // Carregar dados ao iniciar (assumindo que usuário está logado)
+        // Carregar aba inicial (resumo)
+        carregarResumo();
+        
+        // Carregar dados da aba de contas
         carregarDados();
         carregarNomeUsuario();
         
