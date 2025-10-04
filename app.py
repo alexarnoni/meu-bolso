@@ -1867,7 +1867,11 @@ HTML_TEMPLATE = '''
 
         async function editarTransacao(id) {
             // Buscar dados da transação
-            const res = await fetch(`/api/transacoes?mes=${mesAtual}&ano=${anoAtual}`);
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+            const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
+            
+            const res = await fetch(url);
             const data = await res.json();
             const transacao = [...data.receitas, ...data.despesas].find(t => t.id === id);
             
