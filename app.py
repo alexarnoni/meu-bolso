@@ -20,6 +20,7 @@ from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
 from routes.admin import admin_bp
+from routes.perfil import perfil_bp
 from utils.security import verify_password
 
 app = Flask(__name__)
@@ -40,6 +41,7 @@ app.register_blueprint(temas_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
 app.register_blueprint(admin_bp)
+app.register_blueprint(perfil_bp)
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -877,9 +879,9 @@ HTML_TEMPLATE = '''
                     <button onclick="abrirModalContas()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm">
                         🏦 Contas
                     </button>
-                    <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
-                        🔐 Alterar Senha
-                    </button>
+                    <a href="/perfil" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        ⚙️ Meu Perfil
+                    </a>
                     <!-- BOTÃO ADMIN - só aparece para admin -->
                     <a href="/admin" id="btnAdmin" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm hidden">
                         🔐 Painel Admin
