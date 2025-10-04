@@ -2,20 +2,16 @@
 Sistema de envio de emails para reset de senha
 """
 import smtplib
-import os
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from dotenv import load_dotenv
+from config import EmailConfig
 
-# Carregar variáveis de ambiente automaticamente
-load_dotenv()
-
-# Configurações de email (variáveis de ambiente)
-SMTP_SERVER = os.environ.get('SMTP_SERVER', 'smtp.gmail.com')
-SMTP_PORT = int(os.environ.get('SMTP_PORT', '587'))
-SMTP_USER = os.environ.get('SMTP_USER', '')
-SMTP_PASSWORD = os.environ.get('SMTP_PASSWORD', '')
-EMAIL_FROM = os.environ.get('EMAIL_FROM', 'Meu Bolso <noreply@meubolso.com>')
+# Configurações de email (centralizadas)
+SMTP_SERVER = EmailConfig.SMTP_SERVER
+SMTP_PORT = EmailConfig.SMTP_PORT
+SMTP_USER = EmailConfig.SMTP_USER
+SMTP_PASSWORD = EmailConfig.SMTP_PASSWORD
+EMAIL_FROM = EmailConfig.EMAIL_FROM
 
 def enviar_email_senha_resetada(email_destino, username, nova_senha):
     """

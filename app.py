@@ -1,4 +1,3 @@
-from dotenv import load_dotenv
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
 import sqlite3
 from datetime import datetime
@@ -7,9 +6,7 @@ import hashlib
 import secrets
 import os
 import time
-
-# Carregar variáveis de ambiente
-load_dotenv()
+from config import AppConfig, DatabaseConfig
 
 # Importar blueprints
 from routes.graficos import graficos_bp
@@ -30,7 +27,7 @@ from utils.security import verify_password
 app = Flask(__name__)
 
 # Configurações de segurança
-app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+app.secret_key = AppConfig.SECRET_KEY
 
 # Registrar blueprints
 app.register_blueprint(graficos_bp)
@@ -102,7 +99,7 @@ def security_headers(response):
     return response
 
 # Arquivo do banco de dados
-DB_FILE = 'financas.db'
+DB_FILE = DatabaseConfig.DATABASE_PATH
 
 # Context manager para conexão com o banco
 @contextmanager
