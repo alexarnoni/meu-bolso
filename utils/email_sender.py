@@ -5,6 +5,10 @@ import smtplib
 import os
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
+from dotenv import load_dotenv
+
+# Carregar variáveis de ambiente automaticamente
+load_dotenv()
 
 # Configurações de email (variáveis de ambiente)
 SMTP_SERVER = os.environ.get('SMTP_SERVER', 'smtp.gmail.com')
