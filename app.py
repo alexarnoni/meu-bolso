@@ -19,6 +19,7 @@ from routes.transferencias import transferencias_bp
 from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
+from routes.admin import admin_bp
 from utils.security import verify_password
 
 app = Flask(__name__)
@@ -38,6 +39,7 @@ app.register_blueprint(transferencias_bp)
 app.register_blueprint(temas_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
+app.register_blueprint(admin_bp)
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
