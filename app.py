@@ -1360,6 +1360,103 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
+    <!-- Modal para editar transação -->
+    <div id="modalEditarTransacao" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-800">✏️ Editar Transação</h2>
+                        <button onclick="fecharModalEditar()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                    </div>
+                    
+                    <input type="hidden" id="editTransacaoId">
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Tipo</label>
+                            <input type="text" id="editTipo" disabled
+                                   class="w-full px-3 py-2 border-2 border-slate-200 rounded-lg bg-slate-100 text-slate-600"
+                                   placeholder="Receita ou Despesa">
+                            <p class="text-xs text-slate-500 mt-1">⚠️ Tipo não pode ser alterado</p>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+                            <input type="text" id="editDescricao" required
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                   placeholder="Ex: Netflix, Salário...">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Valor (R$)</label>
+                            <input type="number" id="editValor" step="0.01" required
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                   placeholder="0,00">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+                            <select id="editCategoria" required
+                                    class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <!-- Será preenchido via JS -->
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Conta</label>
+                            <select id="editConta" required
+                                    class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <!-- Será preenchido via JS -->
+                            </select>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Mês</label>
+                                <select id="editMes" required
+                                        class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    <option value="1">Janeiro</option>
+                                    <option value="2">Fevereiro</option>
+                                    <option value="3">Março</option>
+                                    <option value="4">Abril</option>
+                                    <option value="5">Maio</option>
+                                    <option value="6">Junho</option>
+                                    <option value="7">Julho</option>
+                                    <option value="8">Agosto</option>
+                                    <option value="9">Setembro</option>
+                                    <option value="10">Outubro</option>
+                                    <option value="11">Novembro</option>
+                                    <option value="12">Dezembro</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Ano</label>
+                                <input type="number" id="editAno" required
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                       placeholder="2025">
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="editPago" class="w-4 h-4">
+                            <label for="editPago" class="text-sm font-medium text-slate-700">Pago</label>
+                        </div>
+                    </div>
+                    
+                    <div class="flex gap-4 mt-6">
+                        <button onclick="salvarEdicaoTransacao()" class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                            💾 Salvar
+                        </button>
+                        <button onclick="fecharModalEditar()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                            Cancelar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
         // Inicializar mês/ano atual
         const hoje = new Date();
@@ -1532,10 +1629,16 @@ HTML_TEMPLATE = '''
                 // Atualizar estatística
                 document.getElementById('totalCategorias').textContent = categorias.length;
                 
-                // Atualizar select
+                // Atualizar select principal
                 const select = document.getElementById('categoria');
                 if (select) {
                     select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+                }
+                
+                // Atualizar select do modal de edição
+                const selectEdit = document.getElementById('editCategoria');
+                if (selectEdit) {
+                    selectEdit.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
                 }
                 
                 // Atualizar lista visual de categorias
@@ -1566,7 +1669,7 @@ HTML_TEMPLATE = '''
                 const contas = await res.json();
                 console.log('Contas carregadas:', contas); // Debug
                 
-                // Atualizar select de contas
+                // Atualizar select de contas principal
                 const select = document.getElementById('conta');
                 if (select) {
                     if (contas && contas.length > 0) {
@@ -1578,6 +1681,16 @@ HTML_TEMPLATE = '''
                     }
                 } else {
                     console.error('Elemento select com id "conta" não encontrado'); // Debug
+                }
+                
+                // Atualizar select de contas do modal de edição
+                const selectEdit = document.getElementById('editConta');
+                if (selectEdit) {
+                    if (contas && contas.length > 0) {
+                        selectEdit.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                    } else {
+                        selectEdit.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+                    }
                 }
                 
                 // Atualizar lista de contas no modal
@@ -1729,6 +1842,9 @@ HTML_TEMPLATE = '''
                         <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
                             ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
                         </button>
+                        <button onclick="editarTransacao(${t.id})" class="px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition-colors text-sm font-medium">
+                            ✏️
+                        </button>
                         <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
                             🗑️
                         </button>
@@ -1746,6 +1862,80 @@ HTML_TEMPLATE = '''
             if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
                 await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
                 carregarDados();
+            }
+        }
+
+        async function editarTransacao(id) {
+            // Buscar dados da transação
+            const res = await fetch(`/api/transacoes?mes=${mesAtual}&ano=${anoAtual}`);
+            const data = await res.json();
+            const transacao = [...data.receitas, ...data.despesas].find(t => t.id === id);
+            
+            if (!transacao) {
+                alert('Transação não encontrada!');
+                return;
+            }
+            
+            // Preencher modal
+            document.getElementById('editTransacaoId').value = transacao.id;
+            document.getElementById('editTipo').value = transacao.tipo;
+            document.getElementById('editDescricao').value = transacao.descricao;
+            document.getElementById('editValor').value = transacao.valor;
+            document.getElementById('editCategoria').value = transacao.categoria;
+            document.getElementById('editConta').value = transacao.conta_id;
+            document.getElementById('editMes').value = transacao.mes;
+            document.getElementById('editAno').value = transacao.ano;
+            document.getElementById('editPago').checked = transacao.pago;
+            
+            // Abrir modal
+            document.getElementById('modalEditarTransacao').classList.remove('hidden');
+        }
+
+        function fecharModalEditar() {
+            document.getElementById('modalEditarTransacao').classList.add('hidden');
+        }
+
+        async function salvarEdicaoTransacao() {
+            const id = document.getElementById('editTransacaoId').value;
+            const dados = {
+                descricao: document.getElementById('editDescricao').value,
+                valor: parseFloat(document.getElementById('editValor').value),
+                categoria: document.getElementById('editCategoria').value,
+                conta_id: parseInt(document.getElementById('editConta').value),
+                mes: parseInt(document.getElementById('editMes').value),
+                ano: parseInt(document.getElementById('editAno').value),
+                pago: document.getElementById('editPago').checked
+            };
+            
+            // Validações
+            if (!dados.descricao || !dados.categoria) {
+                alert('Preencha todos os campos obrigatórios!');
+                return;
+            }
+            
+            if (dados.valor <= 0) {
+                alert('Valor deve ser maior que zero!');
+                return;
+            }
+            
+            try {
+                const res = await fetch(`/api/transacoes/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(dados)
+                });
+                
+                const result = await res.json();
+                
+                if (result.success) {
+                    fecharModalEditar();
+                    carregarDados();
+                    alert('✅ Transação atualizada com sucesso!');
+                } else {
+                    alert('❌ Erro: ' + result.error);
+                }
+            } catch (error) {
+                alert('❌ Erro ao atualizar transação!');
             }
         }
 

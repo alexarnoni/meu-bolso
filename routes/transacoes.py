@@ -180,3 +180,85 @@ def api_toggle_transacao(id):
                                  (transacao['valor'], transacao['conta_id'], user_id))
     
     return jsonify({'success': True})
+
+@transacoes_bp.route('/api/transacoes/<int:id>', methods=['PUT'])
+def api_editar_transacao(id):
+    """Editar uma transação existente"""
+    user_id = session.get('user_id')
+    dados = request.json
+    
+    with get_db() as conn:
+        cursor = conn.cursor()
+        
+        # Buscar transação atual
+        cursor.execute('''
+            SELECT tipo, valor, conta_id, pago, mes, ano
+            FROM transacoes 
+            WHERE id = ? AND user_id = ?
+        ''', (id, user_id))
+        transacao_antiga = cursor.fetchone()
+        
+        if not transacao_antiga:
+            return jsonify({'success': False, 'error': 'Transação não encontrada'}), 404
+        
+        # Extrair dados novos
+        nova_descricao = dados.get('descricao')
+        novo_valor = float(dados.get('valor', 0))
+        nova_categoria = dados.get('categoria')
+        nova_conta_id = int(dados.get('conta_id'))
+        novo_mes = int(dados.get('mes'))
+        novo_ano = int(dados.get('ano'))
+        novo_pago = dados.get('pago', False)
+        
+        # Validações
+        if novo_valor <= 0:
+            return jsonify({'success': False, 'error': 'Valor deve ser maior que zero'}), 400
+        
+        if not nova_descricao or not nova_categoria:
+            return jsonify({'success': False, 'error': 'Descrição e categoria são obrigatórios'}), 400
+        
+        # 1. Reverter impacto da transação antiga no saldo (se estava paga)
+        if transacao_antiga['pago']:
+            if transacao_antiga['tipo'] == 'receita':
+                cursor.execute('''
+                    UPDATE contas 
+                    SET saldo_atual = saldo_atual - ? 
+                    WHERE id = ? AND user_id = ?
+                ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
+            else:  # despesa
+                cursor.execute('''
+                    UPDATE contas 
+                    SET saldo_atual = saldo_atual + ? 
+                    WHERE id = ? AND user_id = ?
+                ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
+        
+        # 2. Atualizar a transação
+        cursor.execute('''
+            UPDATE transacoes 
+            SET descricao = ?,
+                valor = ?,
+                categoria = ?,
+                conta_id = ?,
+                mes = ?,
+                ano = ?,
+                pago = ?
+            WHERE id = ? AND user_id = ?
+        ''', (nova_descricao, novo_valor, nova_categoria, nova_conta_id, 
+              novo_mes, novo_ano, novo_pago, id, user_id))
+        
+        # 3. Aplicar impacto da transação nova no saldo (se está paga)
+        if novo_pago:
+            if transacao_antiga['tipo'] == 'receita':
+                cursor.execute('''
+                    UPDATE contas 
+                    SET saldo_atual = saldo_atual + ? 
+                    WHERE id = ? AND user_id = ?
+                ''', (novo_valor, nova_conta_id, user_id))
+            else:  # despesa
+                cursor.execute('''
+                    UPDATE contas 
+                    SET saldo_atual = saldo_atual - ? 
+                    WHERE id = ? AND user_id = ?
+                ''', (novo_valor, nova_conta_id, user_id))
+    
+    return jsonify({'success': True, 'message': 'Transação atualizada com sucesso'})
