@@ -35,7 +35,7 @@ def api_resumo():
                 SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END) as receitas,
                 SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END) as despesas
             FROM transacoes 
-            WHERE user_id = ?
+            WHERE user_id = ? AND ativo = 1
         '''
         params = [user_id]
         
