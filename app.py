@@ -313,6 +313,7 @@ def init_db():
             CREATE TABLE IF NOT EXISTS usuarios (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
+                email TEXT,
                 password_hash TEXT NOT NULL,
                 salt TEXT NOT NULL,
                 ativo BOOLEAN NOT NULL DEFAULT 1,
@@ -486,6 +487,14 @@ LOGIN_TEMPLATE = '''
                     <input type="text" name="new_username" required 
                            class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
                            placeholder="Escolha um nome de usuário">
+        </div>
+        
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+            <input type="email" name="new_email" required 
+                   class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                   placeholder="seu@email.com">
+            <p class="text-xs text-gray-500 mt-1">📧 Usado para recuperação de senha</p>
         </div>
                 
                 <div>
@@ -2863,6 +2872,7 @@ def login():
         elif action == 'register':
             # Cadastro de novo usuário
             username = request.form.get('new_username')
+            email = request.form.get('new_email')
             password = request.form.get('new_password')
             confirm_password = request.form.get('confirm_password')
             
@@ -2874,6 +2884,10 @@ def login():
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             if len(password) < 6:
+                return render_template_string(LOGIN_TEMPLATE), 400
+            
+            # Validação de email
+            if not email or '@' not in email:
                 return render_template_string(LOGIN_TEMPLATE), 400
             
             try:
@@ -2888,9 +2902,9 @@ def login():
                     # Criar novo usuário
                     password_hash = hash_password(password)
                     cursor.execute('''
-                        INSERT INTO usuarios (username, password_hash, salt)
-                        VALUES (?, ?, ?)
-                    ''', (username, password_hash, ''))
+                        INSERT INTO usuarios (username, email, password_hash, salt)
+                        VALUES (?, ?, ?, ?)
+                    ''', (username, email, password_hash, ''))
                     
                     # ✨ CRIAR DADOS PADRÃO PARA O NOVO USUÁRIO
                     criar_dados_padrao_usuario(username, conn)
