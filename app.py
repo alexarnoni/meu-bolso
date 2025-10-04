@@ -2289,12 +2289,14 @@ HTML_TEMPLATE = '''
         async function togglePago(id) {
             await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
             carregarDados();
+            atualizarResumo();
         }
 
         async function deletarTransacao(id) {
             if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
                 await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
                 carregarDados();
+                atualizarResumo();
             }
         }
 
@@ -2367,6 +2369,7 @@ HTML_TEMPLATE = '''
                 if (result.success) {
                     fecharModalEditar();
                     carregarDados();
+                    atualizarResumo();
                     alert('✅ Transação atualizada com sucesso!');
                 } else {
                     alert('❌ Erro: ' + result.error);
@@ -2392,6 +2395,7 @@ HTML_TEMPLATE = '''
             if (res.ok) {
                 document.getElementById('novaCategoria').value = '';
                 carregarDados();
+                atualizarResumo();
             } else {
                 alert('Erro ao adicionar categoria. Ela já existe?');
             }
@@ -2499,11 +2503,12 @@ HTML_TEMPLATE = '''
                     document.getElementById('sucessoConta').classList.remove('hidden');
                     document.getElementById('formConta').reset();
                     toggleTipoConta(); // Reset visual
-                    carregarContas();
-                    carregarDados();
-                    setTimeout(() => {
-                        document.getElementById('sucessoConta').classList.add('hidden');
-                    }, 3000);
+                carregarContas();
+                carregarDados();
+                atualizarResumo();
+                setTimeout(() => {
+                    document.getElementById('sucessoConta').classList.add('hidden');
+                }, 3000);
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
@@ -2575,6 +2580,7 @@ HTML_TEMPLATE = '''
                     // Recarregar contas
                     carregarContas(); // Atualizar lista no modal
                     carregarDados(); // Atualizar resumo e dropdown de transações
+                    atualizarResumo();
                 } else {
                     alert('Erro ao atualizar conta: ' + result.error);
                 }
@@ -2614,6 +2620,7 @@ HTML_TEMPLATE = '''
                     await fetch(`/api/contas/${id}`, { method: 'DELETE' });
                     carregarContas(); // Atualizar lista no modal
                     carregarDados(); // Atualizar resumo e dropdown de transações
+                    atualizarResumo();
                 } catch (error) {
                     alert('Erro ao deletar conta');
                 }
@@ -2790,6 +2797,7 @@ HTML_TEMPLATE = '''
                 document.getElementById('anoTransacao').value = hoje.getFullYear();
                 document.getElementById('parcelamento_fields').classList.add('hidden');
                 carregarDados();
+                atualizarResumo();
             } else {
                 alert('Erro ao adicionar transação!');
             }
@@ -3322,6 +3330,14 @@ HTML_TEMPLATE = '''
         }
 
         // ===== FUNÇÕES BÁSICAS =====
+        
+        // Função para atualizar resumo quando houver mudanças
+        function atualizarResumo() {
+            // Se estivermos na aba de resumo, recarregar
+            if (document.getElementById('content-resumo').classList.contains('active')) {
+                carregarResumo();
+            }
+        }
         
         function toggleDarkMode() {
             document.body.classList.toggle('dark-mode');
