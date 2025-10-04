@@ -185,26 +185,71 @@ def admin_toggle_user(username):
 @admin_bp.route('/admin/api/user/<username>/reset-password', methods=['POST'])
 @admin_required
 def admin_reset_password(username):
-    """Resetar senha do usuário"""
+    """
+    Resetar senha do usuário com envio automático de email
+    Sistema híbrido:
+    - TEM email? → Envia automático
+    - NÃO TEM email? → Mostra senha para admin
+    """
     import secrets
     from utils.security import hash_password
+    from utils.email_sender import enviar_email_senha_resetada
     
     # Gerar senha temporária
     temp_password = secrets.token_urlsafe(12)
     password_hash = hash_password(temp_password)
     
+    # Buscar email do usuário
     with get_db() as conn:
         cursor = conn.cursor()
+        
+        # Buscar dados do usuário
+        cursor.execute('SELECT email FROM usuarios WHERE username = ?', (username,))
+        user = cursor.fetchone()
+        
+        if not user:
+            return jsonify({
+                'success': False,
+                'error': 'Usuário não encontrado'
+            }), 404
+        
+        email_usuario = user['email']
+        
+        # Atualizar senha
         cursor.execute('''
             UPDATE usuarios SET password_hash = ?, salt = '' 
             WHERE username = ?
         ''', (password_hash, username))
     
-    return jsonify({
-        'success': True,
-        'temp_password': temp_password,
-        'message': f'Senha resetada. Nova senha temporária: {temp_password}'
-    })
+    # SISTEMA HÍBRIDO: Tentar enviar email
+    if email_usuario:
+        email_enviado = enviar_email_senha_resetada(email_usuario, username, temp_password)
+        
+        if email_enviado:
+            return jsonify({
+                'success': True,
+                'message': f'✅ Senha resetada!\n\nEmail enviado para: {email_usuario}\n\nO usuário receberá a nova senha por email.',
+                'metodo': 'email',
+                'email': email_usuario
+            })
+        else:
+            # Email falhou - mostrar senha
+            return jsonify({
+                'success': True,
+                'temp_password': temp_password,
+                'message': f'⚠️ Senha resetada, mas falha ao enviar email.\n\nEnvie manualmente ao usuário:\n\nNova senha: {temp_password}',
+                'metodo': 'manual',
+                'email_falhou': True
+            })
+    else:
+        # Não tem email cadastrado - mostrar senha
+        return jsonify({
+            'success': True,
+            'temp_password': temp_password,
+            'message': f'⚠️ Usuário não possui email cadastrado.\n\nEnvie esta senha ao usuário:\n\nNova senha: {temp_password}\n\nOriente o usuário a cadastrar email em "Meu Perfil".',
+            'metodo': 'manual',
+            'sem_email': True
+        })
 
 @admin_bp.route('/admin/api/user/<username>/delete', methods=['DELETE'])
 @admin_required
@@ -630,12 +675,24 @@ ADMIN_TEMPLATE = '''
         }
 
         async function resetarSenha(username) {
-            if (confirm(`Deseja resetar a senha do usuário ${username}?`)) {
+            if (confirm(`Deseja resetar a senha do usuário ${username}?\n\n${username} receberá a nova senha por email (se cadastrado).`)) {
                 const res = await fetch(`/admin/api/user/${username}/reset-password`, { method: 'POST' });
                 const data = await res.json();
                 
                 if (data.success) {
-                    alert(`✅ Senha resetada!\n\nNova senha temporária: ${data.temp_password}\n\nAnote esta senha e envie ao usuário.`);
+                    if (data.metodo === 'email') {
+                        // Email enviado com sucesso
+                        alert(`✅ Senha Resetada!\n\n📧 Email enviado para: ${data.email}\n\nO usuário receberá a nova senha no email cadastrado.`);
+                    } else if (data.sem_email) {
+                        // Usuário sem email
+                        alert(`⚠️ USUÁRIO SEM EMAIL\n\n${data.message}\n\n💡 Oriente o usuário a cadastrar email em "Meu Perfil".`);
+                    } else if (data.email_falhou) {
+                        // Email falhou
+                        alert(`⚠️ FALHA NO ENVIO\n\n${data.message}\n\n📋 Anote e envie ao usuário manualmente.`);
+                    }
+                    carregarUsuarios();
+                } else {
+                    alert(`❌ Erro: ${data.error}`);
                 }
             }
         }

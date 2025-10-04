@@ -1,3 +1,4 @@
+from dotenv import load_dotenv
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
 import sqlite3
 from datetime import datetime
@@ -6,6 +7,9 @@ import hashlib
 import secrets
 import os
 import time
+
+# Carregar variáveis de ambiente
+load_dotenv()
 
 # Importar blueprints
 from routes.graficos import graficos_bp
