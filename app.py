@@ -3485,9 +3485,8 @@ HTML_TEMPLATE = '''
             carregarContas();
         }, 100);
 
-        // ===== FUNÇÕES DE INVESTIMENTOS =====
-        
-        // Carregar investimentos
+        // ============ INVESTIMENTOS ============
+
         async function carregarInvestimentos() {
             const [resResumo, resLista] = await Promise.all([
                 fetch('/api/investimentos/resumo'),
@@ -3497,7 +3496,7 @@ HTML_TEMPLATE = '''
             const resumo = await resResumo.json();
             const lista = await resLista.json();
             
-            // Resumo
+            // Cards resumo
             document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
             document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
             document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
@@ -3506,43 +3505,56 @@ HTML_TEMPLATE = '''
             // Lista
             const container = document.getElementById('listaInvestimentos');
             if (lista.length === 0) {
-                container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento</p>';
+                container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento cadastrado</p>';
                 return;
             }
             
             container.innerHTML = lista.map(inv => `
-                <div class="bg-white rounded-lg shadow-lg p-6">
+                <div class="bg-white rounded-lg shadow-lg p-6 border-2 hover:shadow-xl transition-shadow">
                     <div class="flex justify-between items-start mb-4">
                         <div>
                             <h4 class="text-lg font-bold text-slate-800">${inv.nome}</h4>
-                            <p class="text-sm text-slate-600">${inv.tipo.replace('_', ' ')}</p>
+                            <p class="text-sm text-slate-600">${getTipoLabel(inv.tipo)}</p>
+                            ${inv.instituicao ? `<p class="text-xs text-slate-500">${inv.instituicao}</p>` : ''}
                         </div>
                         <div class="flex gap-2">
-                            <button onclick="editarInvestimento(${inv.id})" class="px-3 py-1 bg-blue-600 text-white rounded text-sm">✏️</button>
-                            <button onclick="deletarInvestimento(${inv.id})" class="px-3 py-1 bg-red-600 text-white rounded text-sm">🗑️</button>
+                            <button onclick="deletarInvestimento(${inv.id})" class="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700">
+                                🗑️
+                            </button>
                         </div>
                     </div>
                     <div class="grid grid-cols-3 gap-4 text-sm">
                         <div>
                             <p class="text-slate-600">Investido</p>
-                            <p class="font-bold">${formatarMoeda(inv.valor_investido)}</p>
+                            <p class="font-bold text-slate-800">${formatarMoeda(inv.valor_investido)}</p>
                         </div>
                         <div>
                             <p class="text-slate-600">Atual</p>
-                            <p class="font-bold">${formatarMoeda(inv.valor_atual)}</p>
+                            <p class="font-bold text-blue-600">${formatarMoeda(inv.valor_atual)}</p>
                         </div>
                         <div>
                             <p class="text-slate-600">Rendimento</p>
                             <p class="font-bold ${inv.rendimento >= 0 ? 'text-green-600' : 'text-red-600'}">
-                                ${formatarMoeda(inv.rendimento)} (${inv.percentual.toFixed(2)}%)
+                                ${formatarMoeda(inv.rendimento)} <span class="text-xs">(${inv.percentual.toFixed(2)}%)</span>
                             </p>
                         </div>
                     </div>
+                    ${inv.observacoes ? `<p class="text-xs text-slate-500 mt-3 pt-3 border-t">${inv.observacoes}</p>` : ''}
                 </div>
             `).join('');
         }
 
-        // Formulário de investimento
+        function getTipoLabel(tipo) {
+            const tipos = {
+                'renda_fixa': '🏦 Renda Fixa',
+                'acoes': '📈 Ações',
+                'fundos': '🏠 Fundos Imobiliários',
+                'cripto': '₿ Criptomoedas'
+            };
+            return tipos[tipo] || tipo;
+        }
+
+        // Form submit
         document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
             e.preventDefault();
             
@@ -3552,31 +3564,39 @@ HTML_TEMPLATE = '''
                 valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
                 valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
                 data_investimento: document.getElementById('inv-data').value,
-                instituicao: document.getElementById('inv-instituicao').value,
-                observacoes: document.getElementById('inv-obs').value
+                instituicao: document.getElementById('inv-instituicao').value || null,
+                observacoes: document.getElementById('inv-obs').value || null
             };
             
-            await fetch('/api/investimentos', {
+            const res = await fetch('/api/investimentos', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(dados)
             });
             
-            document.getElementById('formInvestimento').reset();
-            carregarInvestimentos();
+            if (res.ok) {
+                document.getElementById('formInvestimento').reset();
+                carregarInvestimentos();
+                alert('✅ Investimento adicionado!');
+            } else {
+                alert('❌ Erro ao adicionar');
+            }
         });
 
-        // Deletar investimento
         async function deletarInvestimento(id) {
-            if (confirm('Deletar investimento?')) {
+            if (confirm('🗑️ Deletar este investimento?')) {
                 await fetch(`/api/investimentos/${id}`, {method: 'DELETE'});
                 carregarInvestimentos();
             }
         }
 
-        // Editar investimento (placeholder)
-        function editarInvestimento(id) {
-            alert('Funcionalidade de edição será implementada em breve!');
+        // Atualizar switchTab
+        const switchTabOriginal = switchTab;
+        switchTab = function(tabName) {
+            switchTabOriginal(tabName);
+            if (tabName === 'investimentos') {
+                carregarInvestimentos();
+            }
         }
     </script>
     
