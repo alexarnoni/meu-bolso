@@ -2164,7 +2164,7 @@ HTML_TEMPLATE = '''
                 `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
             ).join('');
             
-            const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\n')}`);
+            const contaSelecionada = prompt(`Selecione o ID da conta:\\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\\n')}`);
             
             if (!contaSelecionada) return;
             
@@ -3321,6 +3321,45 @@ HTML_TEMPLATE = '''
             }
         }
 
+        // ===== FUNÇÕES BÁSICAS =====
+        
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            const btn = document.getElementById('darkModeToggle');
+            if (document.body.classList.contains('dark-mode')) {
+                btn.innerHTML = '☀️ Modo Claro';
+                localStorage.setItem('darkMode', 'true');
+            } else {
+                btn.innerHTML = '🌙 Modo Noturno';
+                localStorage.setItem('darkMode', 'false');
+            }
+        }
+
+        async function logout() {
+            if (confirm('Sair?')) {
+                await fetch('/logout', {method: 'POST'});
+                window.location.href = '/login';
+            }
+        }
+
+        async function adicionarCategoria() {
+            const nome = document.getElementById('novaCategoria').value.trim();
+            if (!nome) return alert('Digite o nome!');
+            
+            const res = await fetch('/api/categorias', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({nome})
+            });
+            
+            if (res.ok) {
+                document.getElementById('novaCategoria').value = '';
+                carregarDados();
+            } else {
+                alert('Erro!');
+            }
+        }
+
         // ===== FUNÇÕES DO SISTEMA DE ABAS =====
         
         // Função para trocar de aba
@@ -3590,14 +3629,6 @@ HTML_TEMPLATE = '''
             }
         }
 
-        // Atualizar switchTab
-        const switchTabOriginal = switchTab;
-        switchTab = function(tabName) {
-            switchTabOriginal(tabName);
-            if (tabName === 'investimentos') {
-                carregarInvestimentos();
-            }
-        }
     </script>
     
     <!-- Rodapé Profissional -->
