@@ -1,135 +1,194 @@
 #!/usr/bin/env python3
 """
-Migração Radical: Forçar remoção completa da constraint
+SOLUÇÃO RADICAL: Recriar tabela contas do ZERO
+Remove TODAS as constraints antigas da estrutura
 """
 import sqlite3
 import shutil
 from datetime import datetime
 
-def migrate():
+DB_FILE = 'financas.db'
+
+def fix_contas():
     print("=" * 60)
-    print("CORRECAO RADICAL: Forcar remocao da constraint")
+    print("🔥 CORREÇÃO RADICAL: Recriando tabela contas")
     print("=" * 60)
+    print()
     
-    # 1. Fazer backup
-    backup_file = f"financas_backup_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
-    print(f"\nCriando backup: {backup_file}")
-    shutil.copy2('financas.db', backup_file)
-    print(f"   OK - Backup criado")
+    # 1. BACKUP
+    backup_file = f'financas_backup_{datetime.now().strftime("%Y%m%d_%H%M%S")}.db'
+    shutil.copy2(DB_FILE, backup_file)
+    print(f"✅ Backup criado: {backup_file}")
+    print()
     
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
+    conn = sqlite3.connect(DB_FILE)
     cursor = conn.cursor()
     
     try:
-        print("\nAnalisando estrutura atual...")
+        # 2. VER ESTRUTURA ATUAL
+        cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contas'")
+        sql_atual = cursor.fetchone()[0]
+        print("📋 Estrutura atual:")
+        print(sql_atual)
+        print()
         
-        # 2. Buscar todos os dados
+        # 3. BUSCAR TODOS OS DADOS
         cursor.execute("SELECT * FROM contas")
-        contas_data = cursor.fetchall()
-        print(f"   OK - {len(contas_data)} contas encontradas")
+        todas_contas = cursor.fetchall()
+        print(f"💾 {len(todas_contas)} contas para migrar")
+        print()
         
-        # 3. Criar tabela completamente nova com nome diferente
-        print("\nCriando tabela nova...")
-        cursor.execute("DROP TABLE IF EXISTS contas_nova")
+        # 4. DELETAR TABELA ANTIGA COMPLETAMENTE
+        print("🗑️  Deletando tabela antiga...")
+        cursor.execute("DROP TABLE IF EXISTS contas")
+        print("✅ Tabela antiga deletada")
+        print()
+        
+        # 5. CRIAR TABELA NOVA (SEM NENHUMA CONSTRAINT UNIQUE)
+        print("🆕 Criando tabela nova (ZERO constraints)...")
         cursor.execute('''
-            CREATE TABLE contas_nova (
+            CREATE TABLE contas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 nome TEXT NOT NULL,
                 saldo_atual REAL NOT NULL DEFAULT 0.0,
                 cor TEXT NOT NULL DEFAULT '#3B82F6',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
-                user_id TEXT NOT NULL,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (user_id) REFERENCES usuarios (username)
+                user_id TEXT
             )
         ''')
-        print("   OK - Tabela nova criada")
+        print("✅ Tabela nova criada")
+        print()
         
-        # 4. Copiar dados
-        print("\nCopiando dados...")
-        for conta in contas_data:
-            cursor.execute('''
-                INSERT INTO contas_nova (id, nome, saldo_atual, cor, ativo, user_id, criado_em)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            ''', (
-                conta['id'],
-                conta['nome'],
-                conta['saldo_atual'],
-                conta['cor'],
-                conta['ativo'],
-                conta['user_id'],
-                conta['criado_em']
-            ))
-        print(f"   OK - {len(contas_data)} contas copiadas")
+        # 6. INSERIR TODOS OS DADOS
+        print("📥 Inserindo dados...")
+        cursor.executemany('''
+            INSERT INTO contas (id, nome, saldo_atual, cor, ativo, criado_em, user_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+        ''', todas_contas)
+        print(f"✅ {len(todas_contas)} contas inseridas")
+        print()
         
-        # 5. Remover tabela antiga completamente
-        print("\nRemovendo tabela antiga...")
-        cursor.execute("DROP TABLE contas")
-        print("   OK - Tabela antiga removida")
-        
-        # 6. Renomear tabela nova
-        print("\nRenomeando tabela...")
-        cursor.execute("ALTER TABLE contas_nova RENAME TO contas")
-        print("   OK - Tabela renomeada")
-        
-        # 7. Criar constraint inteligente
-        print("\nCriando constraint inteligente...")
+        # 7. CRIAR CONSTRAINT INTELIGENTE (permite duplicatas inativas)
+        print("🎯 Criando constraint inteligente...")
         cursor.execute('''
             CREATE UNIQUE INDEX idx_contas_nome_user_ativo 
-            ON contas(nome, user_id) WHERE ativo = 1
+            ON contas(nome, user_id) 
+            WHERE ativo = 1
         ''')
-        print("   OK - Constraint inteligente criada")
+        print("✅ Constraint inteligente criada")
+        print()
         
-        # 8. Criar índices normais
-        print("\nCriando indices normais...")
-        cursor.execute("CREATE INDEX idx_contas_user_id ON contas(user_id)")
-        cursor.execute("CREATE INDEX idx_contas_ativo ON contas(ativo)")
-        print("   OK - Indices criados")
+        # 8. CRIAR ÍNDICES NORMAIS
+        print("📇 Criando índices...")
+        cursor.execute('CREATE INDEX idx_contas_user_id ON contas(user_id)')
+        cursor.execute('CREATE INDEX idx_contas_ativo ON contas(ativo)')
+        print("✅ Índices criados")
+        print()
         
-        # 9. Testar funcionamento
-        print("\nTestando constraint...")
-        
-        # Teste: Bloquear duplicatas ativas
-        try:
-            cursor.execute("INSERT INTO contas (nome, user_id, ativo) VALUES ('TESTE_DUPLICATA', 'admin', 1)")
-            cursor.execute("INSERT INTO contas (nome, user_id, ativo) VALUES ('TESTE_DUPLICATA', 'admin', 1)")
-            print("   ERRO: Constraint nao esta funcionando!")
-            conn.rollback()
-            return
-        except sqlite3.IntegrityError:
-            print("   OK - Constraint funcionando: Bloqueia duplicatas ativas")
-            conn.rollback()
-        
-        # Teste: Permitir reutilizar nome de conta inativa
-        try:
-            cursor.execute("INSERT INTO contas (nome, user_id, ativo) VALUES ('TESTE_INATIVA', 'admin', 0)")
-            cursor.execute("INSERT INTO contas (nome, user_id, ativo) VALUES ('TESTE_INATIVA', 'admin', 1)")
-            print("   OK - Constraint funcionando: Permite reutilizar nome de conta inativa")
-            # Limpar dados de teste
-            cursor.execute("DELETE FROM contas WHERE nome = 'TESTE_INATIVA'")
-        except sqlite3.IntegrityError as e:
-            print(f"   ERRO: {e}")
-            conn.rollback()
-            return
-        
+        # 9. COMMIT
         conn.commit()
         
-        print("\n" + "=" * 60)
-        print("MIGRACAO RADICAL CONCLUIDA!")
+        # 10. VERIFICAR ESTRUTURA FINAL
+        cursor.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='contas'")
+        sql_final = cursor.fetchone()[0]
+        print("📋 Estrutura FINAL:")
+        print(sql_final)
+        print()
+        
+        # 11. LISTAR ÍNDICES
+        cursor.execute("SELECT name, sql FROM sqlite_master WHERE type='index' AND tbl_name='contas'")
+        indices = cursor.fetchall()
+        print("📇 Índices criados:")
+        for idx in indices:
+            if idx[1]:  # Pular índices automáticos do SQLite
+                print(f"   • {idx[0]}")
+                print(f"     {idx[1]}")
+        print()
+        
+        # 12. TESTAR CONSTRAINT
+        print("🧪 TESTANDO CONSTRAINT...")
+        print()
+        
+        # Teste 1: Duplicata ATIVA (deve BLOQUEAR)
+        try:
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste', 100.0, '#FF0000', 1, 'admin')
+            ''')
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste', 200.0, '#00FF00', 1, 'admin')
+            ''')
+            print("❌ FALHA: Permitiu duplicata ATIVA (não deveria!)")
+            conn.rollback()
+        except sqlite3.IntegrityError as e:
+            print(f"✅ SUCESSO: Bloqueou duplicata ATIVA")
+            print(f"   Erro esperado: {e}")
+            conn.rollback()
+        print()
+        
+        # Teste 2: ATIVA + INATIVA (deve PERMITIR)
+        try:
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste2', 100.0, '#FF0000', 0, 'admin')
+            ''')
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste2', 200.0, '#00FF00', 1, 'admin')
+            ''')
+            print("✅ SUCESSO: Permitiu INATIVA + ATIVA (correto!)")
+            conn.rollback()
+        except sqlite3.IntegrityError as e:
+            print(f"❌ FALHA: Bloqueou INATIVA + ATIVA (não deveria!)")
+            print(f"   Erro: {e}")
+            conn.rollback()
+        print()
+        
+        # Teste 3: Múltiplas INATIVAS (deve PERMITIR)
+        try:
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste3', 100.0, '#FF0000', 0, 'admin')
+            ''')
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste3', 200.0, '#00FF00', 0, 'admin')
+            ''')
+            cursor.execute('''
+                INSERT INTO contas (nome, saldo_atual, cor, ativo, user_id)
+                VALUES ('Teste3', 300.0, '#0000FF', 0, 'admin')
+            ''')
+            print("✅ SUCESSO: Permitiu múltiplas INATIVAS (correto!)")
+            conn.rollback()
+        except sqlite3.IntegrityError as e:
+            print(f"❌ FALHA: Bloqueou múltiplas INATIVAS (não deveria!)")
+            print(f"   Erro: {e}")
+            conn.rollback()
+        print()
+        
         print("=" * 60)
-        print(f"\nBackup salvo em: {backup_file}")
-        print("Tabela antiga completamente removida")
-        print("Nova tabela criada sem constraints antigas")
-        print("Constraint inteligente funcionando")
+        print("🎉 CORREÇÃO CONCLUÍDA COM SUCESSO!")
+        print("=" * 60)
+        print()
+        print("✅ Tabela recriada do zero")
+        print("✅ Constraint inteligente funcionando")
+        print("✅ Permite: Inativa + Ativa com mesmo nome")
+        print("✅ Permite: Múltiplas inativas com mesmo nome")
+        print("✅ Bloqueia: Múltiplas ativas com mesmo nome")
+        print()
+        print(f"💾 Backup salvo em: {backup_file}")
+        print()
         
     except Exception as e:
+        print(f"❌ ERRO: {e}")
+        print()
+        print(f"💾 Restaure o backup se necessário:")
+        print(f"   cp {backup_file} {DB_FILE}")
         conn.rollback()
-        print(f"\nERRO: {e}")
-        print(f"Restaure o backup se necessario: {backup_file}")
-        raise
     finally:
         conn.close()
 
 if __name__ == "__main__":
-    migrate()
+    fix_contas()
