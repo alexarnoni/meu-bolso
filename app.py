@@ -2807,6 +2807,21 @@ def login():
                     # Login bem-sucedido
                     session['user_id'] = username
                     update_last_login(username)
+                    
+                    # ✨ AUTO-CRIAR DADOS PADRÃO (se necessário)
+                    # Verificação rápida (~1-2ms) que protege contra casos extremos
+                    with get_db() as conn:
+                        cursor = conn.cursor()
+                        
+                        # Verificar se tem categorias
+                        cursor.execute('SELECT COUNT(*) FROM categorias WHERE user_id = ?', (username,))
+                        qtd_categorias = cursor.fetchone()[0]
+                        
+                        # Só cria se realmente não tiver (caso raro após rodar o script)
+                        if qtd_categorias == 0:
+                            print(f"✨ Auto-criando dados padrão para {username}")
+                            criar_dados_padrao_usuario(username, conn)
+                    
                     return redirect(url_for('index'))
                 
                 # Login falhado
