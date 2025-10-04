@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Migração: Remover constraint antiga e criar constraint inteligente
+Migração Definitiva: Remover TODAS as constraints e recriar apenas a inteligente
 """
 import sqlite3
 import shutil
@@ -8,7 +8,7 @@ from datetime import datetime
 
 def migrate():
     print("=" * 60)
-    print("CORRECAO: Constraint UNIQUE para contas ativas")
+    print("CORRECAO DEFINITIVA: Remover TODAS as constraints")
     print("=" * 60)
     
     # 1. Fazer backup
@@ -34,7 +34,17 @@ def migrate():
         contas_data = cursor.fetchall()
         print(f"   OK - {len(contas_data)} contas encontradas")
         
-        # 4. Criar tabela temporária SEM constraint antiga
+        # 4. Remover TODOS os índices da tabela contas
+        print("\nRemovendo indices antigos...")
+        cursor.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='contas'")
+        indices = cursor.fetchall()
+        for idx in indices:
+            idx_name = idx['name']
+            if not idx_name.startswith('sqlite_autoindex'):
+                print(f"   Removendo: {idx_name}")
+                cursor.execute(f"DROP INDEX IF EXISTS {idx_name}")
+        
+        # 5. Criar tabela temporária SEM NENHUMA constraint
         print("\nCriando nova estrutura...")
         cursor.execute("DROP TABLE IF EXISTS contas_temp")
         cursor.execute('''
@@ -49,9 +59,9 @@ def migrate():
                 FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
         ''')
-        print("   OK - Tabela temporaria criada")
+        print("   OK - Tabela temporaria criada (SEM constraints)")
         
-        # 5. Copiar dados
+        # 6. Copiar dados
         print("\nCopiando dados...")
         for conta in contas_data:
             cursor.execute('''
@@ -68,13 +78,13 @@ def migrate():
             ))
         print(f"   OK - {len(contas_data)} contas copiadas")
         
-        # 6. Substituir tabela antiga
+        # 7. Substituir tabela antiga
         print("\nSubstituindo tabela...")
         cursor.execute("DROP TABLE contas")
         cursor.execute("ALTER TABLE contas_temp RENAME TO contas")
         print("   OK - Tabela substituida")
         
-        # 7. Criar constraint inteligente
+        # 8. Criar APENAS constraint inteligente
         print("\nCriando constraint inteligente...")
         cursor.execute('''
             CREATE UNIQUE INDEX idx_contas_nome_user_ativo 
@@ -82,13 +92,13 @@ def migrate():
         ''')
         print("   OK - Constraint inteligente criada")
         
-        # 8. Recriar índices
-        print("\nRecriando indices...")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_contas_user_id ON contas(user_id)")
-        cursor.execute("CREATE INDEX IF NOT EXISTS idx_contas_ativo ON contas(ativo)")
+        # 9. Criar índices normais
+        print("\nCriando indices normais...")
+        cursor.execute("CREATE INDEX idx_contas_user_id ON contas(user_id)")
+        cursor.execute("CREATE INDEX idx_contas_ativo ON contas(ativo)")
         print("   OK - Indices criados")
         
-        # 9. Testar funcionamento
+        # 10. Testar funcionamento
         print("\nTestando constraint...")
         
         # Teste: Bloquear duplicatas ativas
@@ -117,11 +127,12 @@ def migrate():
         conn.commit()
         
         print("\n" + "=" * 60)
-        print("MIGRACAO CONCLUIDA COM SUCESSO!")
+        print("MIGRACAO DEFINITIVA CONCLUIDA!")
         print("=" * 60)
         print(f"\nBackup salvo em: {backup_file}")
-        print("Agora usuarios podem reutilizar nomes de contas inativas")
-        print("Constraint ainda impede duplicatas ativas")
+        print("TODAS as constraints antigas removidas")
+        print("Apenas constraint inteligente ativa")
+        print("Usuarios podem reutilizar nomes de contas inativas")
         
     except Exception as e:
         conn.rollback()
