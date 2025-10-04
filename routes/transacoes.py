@@ -89,13 +89,28 @@ def api_transacoes():
                     dados['pago']
                 ))
                 
-                # Atualizar saldo da conta
-                if dados['tipo'] == 'receita':
-                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ? AND user_id = ?', 
-                                 (dados['valor'], dados['conta_id'], user_id))
-                elif dados['tipo'] == 'despesa':
-                    cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ? AND user_id = ?', 
-                                 (dados['valor'], dados['conta_id'], user_id))
+                # Atualizar saldo da conta (LÓGICA DIFERENTE PARA CARTÃO)
+                cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (dados['conta_id'],))
+                conta = cursor.fetchone()
+
+                if conta:
+                    tipo_conta = conta['tipo_conta']
+                    
+                    # LÓGICA DIFERENTE POR TIPO
+                    if tipo_conta == 'corrente':
+                        # Conta corrente: atualiza saldo normalmente
+                        if dados['tipo'] == 'receita':
+                            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual + ? WHERE id = ? AND user_id = ?', 
+                                         (dados['valor'], dados['conta_id'], user_id))
+                        elif dados['tipo'] == 'despesa':
+                            cursor.execute('UPDATE contas SET saldo_atual = saldo_atual - ? WHERE id = ? AND user_id = ?', 
+                                         (dados['valor'], dados['conta_id'], user_id))
+                    
+                    elif tipo_conta == 'cartao':
+                        # Cartão: não atualiza saldo agora, só quando pagar a fatura
+                        # O saldo do cartão representa o "limite usado"
+                        # Mas NÃO afeta o saldo (que é sempre 0 para cartões)
+                        pass  # Não faz nada no saldo
         
         return jsonify({'success': True})
     
@@ -219,18 +234,23 @@ def api_editar_transacao(id):
         
         # 1. Reverter impacto da transação antiga no saldo (se estava paga)
         if transacao_antiga['pago']:
-            if transacao_antiga['tipo'] == 'receita':
-                cursor.execute('''
-                    UPDATE contas 
-                    SET saldo_atual = saldo_atual - ? 
-                    WHERE id = ? AND user_id = ?
-                ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
-            else:  # despesa
-                cursor.execute('''
-                    UPDATE contas 
-                    SET saldo_atual = saldo_atual + ? 
-                    WHERE id = ? AND user_id = ?
-                ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
+            # Verificar tipo da conta antiga
+            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (transacao_antiga['conta_id'],))
+            conta_antiga = cursor.fetchone()
+            
+            if conta_antiga and conta_antiga['tipo_conta'] == 'corrente':
+                if transacao_antiga['tipo'] == 'receita':
+                    cursor.execute('''
+                        UPDATE contas 
+                        SET saldo_atual = saldo_atual - ? 
+                        WHERE id = ? AND user_id = ?
+                    ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
+                else:  # despesa
+                    cursor.execute('''
+                        UPDATE contas 
+                        SET saldo_atual = saldo_atual + ? 
+                        WHERE id = ? AND user_id = ?
+                    ''', (transacao_antiga['valor'], transacao_antiga['conta_id'], user_id))
         
         # 2. Atualizar a transação
         cursor.execute('''
@@ -248,17 +268,22 @@ def api_editar_transacao(id):
         
         # 3. Aplicar impacto da transação nova no saldo (se está paga)
         if novo_pago:
-            if transacao_antiga['tipo'] == 'receita':
-                cursor.execute('''
-                    UPDATE contas 
-                    SET saldo_atual = saldo_atual + ? 
-                    WHERE id = ? AND user_id = ?
-                ''', (novo_valor, nova_conta_id, user_id))
-            else:  # despesa
-                cursor.execute('''
-                    UPDATE contas 
-                    SET saldo_atual = saldo_atual - ? 
-                    WHERE id = ? AND user_id = ?
-                ''', (novo_valor, nova_conta_id, user_id))
+            # Verificar tipo da conta nova
+            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (nova_conta_id,))
+            conta_nova = cursor.fetchone()
+            
+            if conta_nova and conta_nova['tipo_conta'] == 'corrente':
+                if transacao_antiga['tipo'] == 'receita':
+                    cursor.execute('''
+                        UPDATE contas 
+                        SET saldo_atual = saldo_atual + ? 
+                        WHERE id = ? AND user_id = ?
+                    ''', (novo_valor, nova_conta_id, user_id))
+                else:  # despesa
+                    cursor.execute('''
+                        UPDATE contas 
+                        SET saldo_atual = saldo_atual - ? 
+                        WHERE id = ? AND user_id = ?
+                    ''', (novo_valor, nova_conta_id, user_id))
     
     return jsonify({'success': True, 'message': 'Transação atualizada com sucesso'})

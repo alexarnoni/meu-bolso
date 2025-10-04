@@ -1473,23 +1473,62 @@ HTML_TEMPLATE = '''
                     <div class="mb-6 p-4 bg-slate-50 rounded-lg">
                         <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Adicionar Nova Conta</h3>
                         <form id="formConta" class="space-y-4">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Nome da Conta</label>
-                                    <input type="text" id="nomeConta" required 
-                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
-                                           placeholder="Ex: Nubank, Itaú, Caixa...">
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Saldo Inicial (R$)</label>
-                                    <input type="number" id="saldoInicial" step="0.01" value="0.00"
-                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Tipo de Conta</label>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center cursor-pointer">
+                                        <input type="radio" name="tipo_conta" value="corrente" checked onchange="toggleTipoConta()"
+                                               class="w-4 h-4 text-blue-600">
+                                        <span class="ml-2 text-sm">💵 Conta Corrente</span>
+                                    </label>
+                                    <label class="flex items-center cursor-pointer">
+                                        <input type="radio" name="tipo_conta" value="cartao" onchange="toggleTipoConta()"
+                                               class="w-4 h-4 text-blue-600">
+                                        <span class="ml-2 text-sm">💳 Cartão de Crédito</span>
+                                    </label>
                                 </div>
                             </div>
+                            
                             <div>
-                                <label class="block text-sm font-medium text-slate-700 mb-1">Cor da Conta</label>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Nome</label>
+                                <input type="text" id="nomeConta" required 
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                       placeholder="Ex: Nubank, Banco Inter...">
+                            </div>
+                            
+                            <!-- Campos para CONTA CORRENTE -->
+                            <div id="camposCorrente">
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Saldo Inicial (R$)</label>
+                                <input type="number" id="saldoInicial" step="0.01" value="0.00"
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            </div>
+                            
+                            <!-- Campos para CARTÃO -->
+                            <div id="camposCartao" class="hidden space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Limite Total (R$)</label>
+                                    <input type="number" id="limiteTotal" step="0.01" value="0.00"
+                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                           placeholder="Ex: 5000.00">
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">Dia Fechamento</label>
+                                        <input type="number" id="diaFechamento" min="1" max="31" value="10"
+                                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">Dia Vencimento</label>
+                                        <input type="number" id="diaVencimento" min="1" max="31" value="15"
+                                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Cor</label>
                                 <div class="flex gap-2 flex-wrap">
-                                    <button type="button" onclick="selecionarCor('#3B82F6')" class="w-8 h-8 rounded-full bg-blue-500 border-2 border-blue-700"></button>
+                                    <button type="button" onclick="selecionarCor('#3B82F6')" class="w-8 h-8 rounded-full bg-blue-500 border-2 border-blue-700 ring-4 ring-offset-2"></button>
                                     <button type="button" onclick="selecionarCor('#10B981')" class="w-8 h-8 rounded-full bg-green-500 border-2 border-green-700"></button>
                                     <button type="button" onclick="selecionarCor('#F59E0B')" class="w-8 h-8 rounded-full bg-yellow-500 border-2 border-yellow-700"></button>
                                     <button type="button" onclick="selecionarCor('#EF4444')" class="w-8 h-8 rounded-full bg-red-500 border-2 border-red-700"></button>
@@ -1500,10 +1539,12 @@ HTML_TEMPLATE = '''
                                 </div>
                                 <input type="hidden" id="corConta" value="#3B82F6">
                             </div>
+                            
                             <div id="erroConta" class="hidden text-red-600 text-sm"></div>
                             <div id="sucessoConta" class="hidden text-green-600 text-sm"></div>
+                            
                             <button type="submit" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
-                                ➕ Adicionar Conta
+                                ➕ Adicionar
                             </button>
                         </form>
                     </div>
@@ -1904,27 +1945,211 @@ HTML_TEMPLATE = '''
             }
             
             if (!contas || contas.length === 0) {
-                container.innerHTML = '<p class="text-gray-500">Nenhuma conta encontrada</p>';
+                container.innerHTML = '<p class="text-gray-500 col-span-full text-center">Nenhuma conta encontrada</p>';
                 return;
             }
             
-            container.innerHTML = contas.map(conta => `
-                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-2">
-                        <h4 class="font-semibold text-slate-800">${conta.nome}</h4>
-                        <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                    </div>
-                    <p class="text-2xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
-                        ${formatarMoeda(conta.saldo_atual)}
-                    </p>
-                </div>
-            `).join('');
+            // Separar por tipo
+            const correntes = contas.filter(c => c.tipo_conta === 'corrente');
+            const cartoes = contas.filter(c => c.tipo_conta === 'cartao');
+            
+            let html = '';
+            
+            // Contas Correntes
+            if (correntes.length > 0) {
+                html += '<div class="col-span-full"><h4 class="text-sm font-bold text-slate-600 mb-2">💵 Contas Correntes</h4></div>';
+                correntes.forEach(conta => {
+                    html += `
+                        <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                            </div>
+                            <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(conta.saldo_atual)}
+                            </p>
+                        </div>
+                    `;
+                });
+            }
+            
+            // Cartões de Crédito
+            if (cartoes.length > 0) {
+                html += '<div class="col-span-full mt-4"><h4 class="text-sm font-bold text-slate-600 mb-2">💳 Cartões de Crédito</h4></div>';
+                cartoes.forEach(conta => {
+                    // Calcular limite usado (soma das transações não pagas)
+                    fetch(`/api/contas/${conta.id}/fatura`)
+                        .then(res => res.json())
+                        .then(data => {
+                            const usado = data.conta.limite_usado;
+                            const disponivel = data.conta.limite_disponivel;
+                            const percentual = (usado / conta.limite_total) * 100;
+                            
+                            const cardHtml = `
+                                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                        <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                                    </div>
+                                    <div class="text-xs text-slate-600 mb-2">
+                                        Limite: ${formatarMoeda(conta.limite_total)}
+                                    </div>
+                                    <div class="mb-2">
+                                        <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                            <span>Usado: ${formatarMoeda(usado)}</span>
+                                            <span>${percentual.toFixed(0)}%</span>
+                                        </div>
+                                        <div class="w-full bg-slate-200 rounded-full h-2">
+                                            <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full" 
+                                                 style="width: ${Math.min(percentual, 100)}%"></div>
+                                        </div>
+                                    </div>
+                                    <div class="text-sm font-bold ${disponivel >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                        Disponível: ${formatarMoeda(disponivel)}
+                                    </div>
+                                    <button onclick="verFatura(${conta.id})" 
+                                            class="mt-2 w-full px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">
+                                        📋 Ver Fatura
+                                    </button>
+                                </div>
+                            `;
+                            
+                            // Adicionar card do cartão
+                            const tempDiv = document.createElement('div');
+                            tempDiv.innerHTML = cardHtml;
+                            container.appendChild(tempDiv.firstElementChild);
+                        });
+                });
+            }
+            
+            container.innerHTML = html;
         }
 
         function abrirModalContas() {
             document.getElementById('modalContas').classList.remove('hidden');
             resetarFormularioContas(); // Resetar formulário para modo de criação
             carregarContas(); // Carregar lista de contas
+        }
+
+        async function verFatura(cartaoId) {
+            const mes = new Date().getMonth() + 1;
+            const ano = new Date().getFullYear();
+            
+            const res = await fetch(`/api/contas/${cartaoId}/fatura?mes=${mes}&ano=${ano}`);
+            const data = await res.json();
+            
+            // Criar modal de fatura
+            const transacoesHtml = data.fatura.transacoes.map(t => `
+                <div class="flex justify-between py-2 border-b">
+                    <span>${t.descricao}</span>
+                    <span class="font-bold">${formatarMoeda(t.valor)}</span>
+                </div>
+            `).join('');
+            
+            const modalHtml = `
+                <div class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="fecharModalFatura()">
+                    <div class="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+                        <div class="p-6">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-2xl font-bold">💳 Fatura ${data.conta.nome}</h2>
+                                <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-4 mb-6">
+                                <div class="bg-blue-50 p-4 rounded-lg">
+                                    <p class="text-sm text-blue-600">Limite Total</p>
+                                    <p class="text-xl font-bold text-blue-700">${formatarMoeda(data.conta.limite_total)}</p>
+                                </div>
+                                <div class="bg-purple-50 p-4 rounded-lg">
+                                    <p class="text-sm text-purple-600">Disponível</p>
+                                    <p class="text-xl font-bold text-purple-700">${formatarMoeda(data.conta.limite_disponivel)}</p>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-amber-50 border-2 border-amber-200 p-4 rounded-lg mb-6">
+                                <div class="flex justify-between items-center">
+                                    <div>
+                                        <p class="text-sm text-amber-600">Fatura ${data.fatura.mes}/${data.fatura.ano}</p>
+                                        <p class="text-2xl font-bold text-amber-700">${formatarMoeda(data.fatura.total)}</p>
+                                        <p class="text-xs text-amber-600 mt-1">Vencimento: ${data.conta.dia_vencimento}/${data.fatura.mes}/${data.fatura.ano}</p>
+                                    </div>
+                                    <button onclick="pagarFatura(${cartaoId}, ${data.fatura.mes}, ${data.fatura.ano}, ${data.fatura.pendente})" 
+                                            class="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold"
+                                            ${data.fatura.pendente <= 0 ? 'disabled' : ''}>
+                                        💰 Pagar Fatura
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <h3 class="font-bold mb-3">📋 Transações da Fatura</h3>
+                                <div class="space-y-2">
+                                    ${transacoesHtml || '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>'}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Adicionar modal ao body
+            const modalDiv = document.createElement('div');
+            modalDiv.id = 'modalFatura';
+            modalDiv.innerHTML = modalHtml;
+            document.body.appendChild(modalDiv);
+        }
+
+        function fecharModalFatura() {
+            const modal = document.getElementById('modalFatura');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        async function pagarFatura(cartaoId, mes, ano, valor) {
+            // Buscar contas correntes para escolher
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            const correntes = contas.filter(c => c.tipo_conta === 'corrente');
+            
+            if (correntes.length === 0) {
+                alert('❌ Você não tem contas correntes para pagar a fatura!');
+                return;
+            }
+            
+            // Criar select de contas
+            const contasHtml = correntes.map(c => 
+                `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
+            ).join('');
+            
+            const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\n')}`);
+            
+            if (!contaSelecionada) return;
+            
+            const contaId = correntes[parseInt(contaSelecionada) - 1]?.id;
+            
+            if (!contaId) {
+                alert('❌ Conta inválida');
+                return;
+            }
+            
+            if (confirm(`Pagar fatura de ${formatarMoeda(valor)}?`)) {
+                const resPagar = await fetch(`/api/contas/${cartaoId}/pagar-fatura`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conta_origem_id: contaId, mes, ano })
+                });
+                
+                const result = await resPagar.json();
+                
+                if (result.success) {
+                    alert(`✅ ${result.message}`);
+                    fecharModalFatura();
+                    carregarDados();
+                } else {
+                    alert(`❌ Erro: ${result.error}`);
+                }
+            }
         }
 
         function fecharModalContas() {
@@ -2172,22 +2397,52 @@ HTML_TEMPLATE = '''
 
         // Função carregarContas duplicada removida
 
+        // Toggle entre campos de conta corrente e cartão
+        function toggleTipoConta() {
+            const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+            const camposCorrente = document.getElementById('camposCorrente');
+            const camposCartao = document.getElementById('camposCartao');
+            
+            if (tipoSelecionado === 'corrente') {
+                camposCorrente.classList.remove('hidden');
+                camposCartao.classList.add('hidden');
+            } else {
+                camposCorrente.classList.add('hidden');
+                camposCartao.classList.remove('hidden');
+            }
+        }
+
         async function criarConta() {
             const nome = document.getElementById('nomeConta').value.trim();
-            // Converter vírgula para ponto e depois para float
-            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-            const saldo = parseFloat(saldoStr) || 0;
+            const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
             const cor = document.getElementById('corConta').value;
             
+            let dados = { nome, tipo_conta: tipoSelecionado, cor };
+            
+            if (tipoSelecionado === 'corrente') {
+                const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+                dados.saldo_atual = parseFloat(saldoStr) || 0;
+            } else {
+                const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
+                dados.limite_total = parseFloat(limiteStr) || 0;
+                dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
+                dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
+                
+                if (dados.limite_total <= 0) {
+                    document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
+                    document.getElementById('erroConta').classList.remove('hidden');
+                    return;
+                }
+            }
+            
             if (!nome) {
-                document.getElementById('erroConta').textContent = 'Nome da conta é obrigatório';
+                document.getElementById('erroConta').textContent = 'Nome é obrigatório';
                 document.getElementById('erroConta').classList.remove('hidden');
                 return;
             }
             
             try {
-                const dados = { nome, saldo_atual: saldo, cor };
-                console.log('Enviando dados:', dados); // Debug
+                console.log('Enviando dados:', dados);
                 
                 const response = await fetch('/api/contas', {
                     method: 'POST',
@@ -2195,22 +2450,24 @@ HTML_TEMPLATE = '''
                     body: JSON.stringify(dados)
                 });
                 
-                console.log('Status da resposta:', response.status); // Debug
                 const result = await response.json();
-                console.log('Resposta do servidor:', result); // Debug
                 
                 if (result.success) {
-                    document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
+                    document.getElementById('sucessoConta').textContent = result.message;
                     document.getElementById('sucessoConta').classList.remove('hidden');
                     document.getElementById('formConta').reset();
-                    carregarContas(); // Atualizar lista no modal
-                    carregarDados(); // Atualizar resumo e dropdown de transações
+                    toggleTipoConta(); // Reset visual
+                    carregarContas();
+                    carregarDados();
+                    setTimeout(() => {
+                        document.getElementById('sucessoConta').classList.add('hidden');
+                    }, 3000);
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
                 }
             } catch (error) {
-                console.error('Erro na requisição:', error); // Debug
+                console.error('Erro na requisição:', error);
                 document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
                 document.getElementById('erroConta').classList.remove('hidden');
             }
