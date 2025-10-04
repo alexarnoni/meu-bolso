@@ -22,6 +22,7 @@ from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
 from routes.admin import admin_bp
 from routes.perfil import perfil_bp
+from routes.investimentos import investimentos_bp
 from utils.security import verify_password
 
 app = Flask(__name__)
@@ -43,6 +44,7 @@ app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(perfil_bp)
+app.register_blueprint(investimentos_bp)
 app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
@@ -1256,14 +1258,54 @@ HTML_TEMPLATE = '''
 
                 <!-- ABA 3: INVESTIMENTOS (Vazio por enquanto) -->
                 <div id="content-investimentos" class="tab-content">
-                    <div class="text-center py-16">
-                        <div class="text-6xl mb-4">📈</div>
-                        <h2 class="text-2xl font-bold text-slate-800 mb-2">Investimentos</h2>
-                        <p class="text-slate-600 mb-6">Esta funcionalidade será implementada na próxima sprint!</p>
-                        <div class="inline-block px-6 py-3 bg-blue-100 text-blue-700 rounded-lg">
-                            🚧 Em construção
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📈 Meus Investimentos</h2>
+                    
+                    <!-- Resumo -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="bg-blue-50 p-4 rounded-lg border-2 border-blue-200">
+                            <p class="text-sm text-blue-600 font-medium mb-1">💰 Investido</p>
+                            <p id="inv-totalInvestido" class="text-2xl font-bold text-blue-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                            <p class="text-sm text-green-600 font-medium mb-1">📈 Total Atual</p>
+                            <p id="inv-totalAtual" class="text-2xl font-bold text-green-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
+                            <p class="text-sm text-purple-600 font-medium mb-1">💵 Rendimento</p>
+                            <p id="inv-rendimento" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-amber-50 p-4 rounded-lg border-2 border-amber-200">
+                            <p class="text-sm text-amber-600 font-medium mb-1">📊 Percentual</p>
+                            <p id="inv-percentual" class="text-2xl font-bold text-amber-700">0%</p>
                         </div>
                     </div>
+                    
+                    <!-- Formulário -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <h3 class="text-lg font-bold text-slate-800 mb-4">➕ Adicionar Investimento</h3>
+                        <form id="formInvestimento" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <input type="text" id="inv-nome" placeholder="Nome" required class="px-3 py-2 border-2 rounded-lg">
+                            <select id="inv-tipo" class="px-3 py-2 border-2 rounded-lg">
+                                <option value="renda_fixa">🏦 Renda Fixa</option>
+                                <option value="acoes">📈 Ações</option>
+                                <option value="fundos">🏠 Fundos Imob.</option>
+                                <option value="cripto">₿ Criptomoedas</option>
+                            </select>
+                            <input type="number" id="inv-valorInvestido" step="0.01" placeholder="Valor Investido" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="number" id="inv-valorAtual" step="0.01" placeholder="Valor Atual" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="date" id="inv-data" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="text" id="inv-instituicao" placeholder="Instituição (opcional)" class="px-3 py-2 border-2 rounded-lg">
+                            <div class="md:col-span-2">
+                                <textarea id="inv-obs" placeholder="Observações" class="w-full px-3 py-2 border-2 rounded-lg" rows="2"></textarea>
+                            </div>
+                            <button type="submit" class="md:col-span-2 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold">
+                                ➕ Adicionar
+                            </button>
+                        </form>
+                    </div>
+                    
+                    <!-- Lista -->
+                    <div id="listaInvestimentos" class="space-y-4"></div>
                 </div>
 
                 <!-- ABA 4: RELATÓRIOS -->
@@ -3298,6 +3340,8 @@ HTML_TEMPLATE = '''
             // Carregar dados específicos da aba
             if (tabName === 'resumo') {
                 carregarResumo();
+            } else if (tabName === 'investimentos') {
+                carregarInvestimentos();
             } else if (tabName === 'relatorios') {
                 carregarComparativo();
                 criarGraficoCategorias();
@@ -3440,6 +3484,100 @@ HTML_TEMPLATE = '''
         setTimeout(() => {
             carregarContas();
         }, 100);
+
+        // ===== FUNÇÕES DE INVESTIMENTOS =====
+        
+        // Carregar investimentos
+        async function carregarInvestimentos() {
+            const [resResumo, resLista] = await Promise.all([
+                fetch('/api/investimentos/resumo'),
+                fetch('/api/investimentos')
+            ]);
+            
+            const resumo = await resResumo.json();
+            const lista = await resLista.json();
+            
+            // Resumo
+            document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
+            document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
+            document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
+            document.getElementById('inv-percentual').textContent = resumo.percentual.toFixed(2) + '%';
+            
+            // Lista
+            const container = document.getElementById('listaInvestimentos');
+            if (lista.length === 0) {
+                container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento</p>';
+                return;
+            }
+            
+            container.innerHTML = lista.map(inv => `
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <h4 class="text-lg font-bold text-slate-800">${inv.nome}</h4>
+                            <p class="text-sm text-slate-600">${inv.tipo.replace('_', ' ')}</p>
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="editarInvestimento(${inv.id})" class="px-3 py-1 bg-blue-600 text-white rounded text-sm">✏️</button>
+                            <button onclick="deletarInvestimento(${inv.id})" class="px-3 py-1 bg-red-600 text-white rounded text-sm">🗑️</button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 text-sm">
+                        <div>
+                            <p class="text-slate-600">Investido</p>
+                            <p class="font-bold">${formatarMoeda(inv.valor_investido)}</p>
+                        </div>
+                        <div>
+                            <p class="text-slate-600">Atual</p>
+                            <p class="font-bold">${formatarMoeda(inv.valor_atual)}</p>
+                        </div>
+                        <div>
+                            <p class="text-slate-600">Rendimento</p>
+                            <p class="font-bold ${inv.rendimento >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(inv.rendimento)} (${inv.percentual.toFixed(2)}%)
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Formulário de investimento
+        document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const dados = {
+                nome: document.getElementById('inv-nome').value,
+                tipo: document.getElementById('inv-tipo').value,
+                valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
+                valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
+                data_investimento: document.getElementById('inv-data').value,
+                instituicao: document.getElementById('inv-instituicao').value,
+                observacoes: document.getElementById('inv-obs').value
+            };
+            
+            await fetch('/api/investimentos', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(dados)
+            });
+            
+            document.getElementById('formInvestimento').reset();
+            carregarInvestimentos();
+        });
+
+        // Deletar investimento
+        async function deletarInvestimento(id) {
+            if (confirm('Deletar investimento?')) {
+                await fetch(`/api/investimentos/${id}`, {method: 'DELETE'});
+                carregarInvestimentos();
+            }
+        }
+
+        // Editar investimento (placeholder)
+        function editarInvestimento(id) {
+            alert('Funcionalidade de edição será implementada em breve!');
+        }
     </script>
     
     <!-- Rodapé Profissional -->
