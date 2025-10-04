@@ -63,10 +63,10 @@ def api_contas():
             with get_db() as conn:
                 cursor = conn.cursor()
                 
-                # Verificar se já existe conta ativa com esse nome
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND user_id = ?', (nome, user_id))
+                # Verificar se já existe conta ativa com esse nome E tipo
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND tipo_conta = ? AND ativo = 1 AND user_id = ?', (nome, tipo_conta, user_id))
                 if cursor.fetchone():
-                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
+                    return jsonify({'success': False, 'error': f'Já existe uma conta {tipo_conta} com esse nome'}), 400
                 
                 cursor.execute('''
                     INSERT INTO contas (nome, tipo_conta, saldo_atual, limite_total, 
@@ -113,10 +113,10 @@ def api_gerenciar_conta(id):
             with get_db() as conn:
                 cursor = conn.cursor()
                 
-                # Verificar se já existe conta com esse nome (exceto a atual) para este usuário
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND ativo = 1 AND id != ? AND user_id = ?', (nome, id, user_id))
+                # Verificar se já existe conta com esse nome E tipo (exceto a atual) para este usuário
+                cursor.execute('SELECT id FROM contas WHERE nome = ? AND tipo_conta = ? AND ativo = 1 AND id != ? AND user_id = ?', (nome, tipo_conta, id, user_id))
                 if cursor.fetchone():
-                    return jsonify({'success': False, 'error': 'Já existe uma conta com esse nome'}), 400
+                    return jsonify({'success': False, 'error': f'Já existe uma conta {tipo_conta} com esse nome'}), 400
                 
                 cursor.execute('''
                     UPDATE contas 
@@ -131,10 +131,13 @@ def api_gerenciar_conta(id):
             return jsonify({'success': False, 'error': f'Erro ao atualizar conta: {str(e)}'}), 500
     
     elif request.method == 'DELETE':
-        # Deletar conta
+        # Deletar conta realmente do banco
         with get_db() as conn:
             cursor = conn.cursor()
-            cursor.execute('UPDATE contas SET ativo = 0 WHERE id = ? AND user_id = ?', (id, user_id))
+            # Primeiro deletar transações relacionadas
+            cursor.execute('DELETE FROM transacoes WHERE conta_id = ? AND user_id = ?', (id, user_id))
+            # Depois deletar a conta
+            cursor.execute('DELETE FROM contas WHERE id = ? AND user_id = ?', (id, user_id))
         
         return jsonify({'success': True})
 
