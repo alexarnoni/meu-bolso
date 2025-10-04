@@ -47,9 +47,31 @@ app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 # Middleware de Segurança Global
 @app.before_request
 def security_middleware():
-    # Verificar honeypots básicos
+    """
+    Middleware de segurança com honeypots inteligentes
+    Permite acesso legítimo ao admin, mas bloqueia scanners/bots
+    """
+    
+    # Lista de honeypots para detectar scanners/bots
     honeypot_paths = ['/admin', '/wp-admin', '/phpmyadmin', '/.env', '/api/admin', '/api/debug', '/api/test']
-    if any(honeypot in request.path for honeypot in honeypot_paths):
+    
+    # EXCEÇÃO: Permitir acesso legítimo ao nosso painel admin
+    if request.path.startswith('/admin'):
+        # Se está logado como admin, permitir acesso total
+        if session.get('user_id') == 'admin':
+            pass  # Acesso legítimo - continuar
+        # Se não está logado, deixar o @admin_required redirecionar
+        elif 'user_id' not in session:
+            pass  # Blueprint cuida do redirecionamento
+        # Se está logado mas NÃO é admin - TENTATIVA SUSPEITA
+        else:
+            # Registrar tentativa de acesso não autorizado
+            print(f"🚨 ALERTA: Usuário '{session.get('user_id')}' tentou acessar {request.path} de {request.remote_addr}")
+            return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+    # Para outros honeypots, sempre bloquear
+    elif any(honeypot in request.path for honeypot in honeypot_paths):
+        # Registrar tentativa de scan/ataque
+        print(f"🚨 HONEYPOT ATIVADO: {request.path} de IP {request.remote_addr}")
         return "Endpoint não encontrado", 404
     
     # Rotação de sessões (expira após 30 minutos de inatividade)
