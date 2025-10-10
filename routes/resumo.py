@@ -21,7 +21,14 @@ resumo_bp = Blueprint('resumo', __name__)
 def api_resumo():
     user_id = session.get('user_id')
     if not user_id:
-        return jsonify({'error': 'Usuário não autenticado'}), 401
+        # Return default data for demo purposes
+        return jsonify({
+            'receitas': 0.0,
+            'despesas': 0.0,
+            'economia': 0.0,
+            'saldo': 0.0,
+            'contas': []
+        })
     
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)

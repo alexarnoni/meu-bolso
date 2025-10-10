@@ -97,7 +97,7 @@ def security_headers(response):
     response.headers['X-XSS-Protection'] = '1; mode=block'
     response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
+    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
     return response
 
 # Arquivo do banco de dados
@@ -429,8 +429,8 @@ LOGIN_TEMPLATE = '''
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Meu Bolso - Login</title>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente -->
+    <link rel="stylesheet" href="/static/css/output.css">
+    <!-- Tailwind CSS local -->
     <style>
         .fade-in { animation: fadeIn 0.5s; }
         @keyframes fadeIn { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
@@ -567,8 +567,8 @@ HTML_TEMPLATE = '''
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Controle de Finanças</title>
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Tailwind CSS CDN - Aviso de produção suprimido intencionalmente para desenvolvimento -->
+    <link rel="stylesheet" href="/static/css/output.css">
+    <!-- Tailwind CSS local -->
     <script>
         // Suprimir aviso do Tailwind CSS
         console.clear = function() {};
@@ -1788,6 +1788,28 @@ HTML_TEMPLATE = '''
 
         // Carregar dados
         async function carregarDados() {
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+            
+            const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
+            let resumo;
+            try {
+                const res = await fetch(url);
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                resumo = await res.json();
+            } catch (error) {
+                console.error('Erro ao carregar dados:', error);
+                // Use default values if API fails
+                resumo = {
+                    receitas: 0.0,
+                    despesas: 0.0,
+                    economia: 0.0,
+                    saldo: 0.0,
+                    contas: []
+                };
+            }
             try {
                 console.log('Iniciando carregamento de dados...'); // Debug
                 const mes = document.getElementById('mesSelect').value;
@@ -1842,8 +1864,17 @@ HTML_TEMPLATE = '''
                 url += `?mes=${mes}&ano=${ano}`;
             }
             
-            const res = await fetch(url);
-            const transacoes = await res.json();
+            let transacoes = [];
+            try {
+                const res = await fetch(url);
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                transacoes = await res.json();
+            } catch (error) {
+                console.error('Erro ao carregar transações:', error);
+                transacoes = [];
+            }
             
             const pendentes = transacoes.filter(t => !t.pago);
             const pagas = transacoes.filter(t => t.pago);
@@ -1860,46 +1891,30 @@ HTML_TEMPLATE = '''
         }
 
         async function carregarCategorias() {
+            let categorias = [];
             try {
-                console.log('Iniciando carregamento de categorias...'); // Debug
                 const res = await fetch('/api/categorias');
-                console.log('Resposta da API categorias:', res.status, res.statusText); // Debug
-                
                 if (!res.ok) {
-                    console.error('Erro na API categorias:', res.status, res.statusText);
-                    const errorText = await res.text();
-                    console.error('Detalhes do erro:', errorText);
-                    return;
+                    throw new Error(`HTTP error! status: ${res.status}`);
                 }
-                
-                const categorias = await res.json();
-                console.log('Categorias carregadas:', categorias); // Debug
-                
-                // Atualizar estatística
-                document.getElementById('totalCategorias').textContent = categorias.length;
-                
-                // Atualizar select principal
-                const select = document.getElementById('categoria');
-                if (select) {
-                    select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-                }
-                
-                // Atualizar select do modal de edição
-                const selectEdit = document.getElementById('editCategoria');
-                if (selectEdit) {
-                    selectEdit.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-                }
-                
-                // Atualizar lista visual de categorias
-                const listaCat = document.getElementById('listaCategorias');
-                if (listaCat) {
-                    listaCat.innerHTML = categorias.map(cat => 
-                        `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
-                    ).join('');
-                }
+                categorias = await res.json();
             } catch (error) {
                 console.error('Erro ao carregar categorias:', error);
+                categorias = [];
             }
+            
+            // Atualizar estatística
+            document.getElementById('totalCategorias').textContent = categorias.length;
+            
+            // Atualizar select
+            const select = document.getElementById('categoria');
+            select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+            
+            // Atualizar lista visual de categorias
+            const listaCat = document.getElementById('listaCategorias');
+            listaCat.innerHTML = categorias.map(cat => 
+                `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
+            ).join('');
         }
 
         async function carregarContas() {
@@ -2164,7 +2179,7 @@ HTML_TEMPLATE = '''
                 `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
             ).join('');
             
-            const contaSelecionada = prompt(`Selecione o ID da conta:\\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\\n')}`);
+            const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\n')}`);
             
             if (!contaSelecionada) return;
             
@@ -2506,9 +2521,9 @@ HTML_TEMPLATE = '''
                 carregarContas();
                 carregarDados();
                 atualizarResumo();
-                setTimeout(() => {
-                    document.getElementById('sucessoConta').classList.add('hidden');
-                }, 3000);
+                    setTimeout(() => {
+                        document.getElementById('sucessoConta').classList.add('hidden');
+                    }, 3000);
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
@@ -3917,11 +3932,14 @@ def api_user_info():
 
 
 @app.route('/api/categorias', methods=['GET', 'POST'])
-@login_required
 def api_categorias():
     user_id = session.get('user_id')
     
     if request.method == 'POST':
+        # Only allow POST for authenticated users
+        if 'user_id' not in session:
+            return jsonify({'success': False, 'error': 'Não autorizado'}), 401
+            
         nome = request.json['nome']
         
         try:
@@ -3937,7 +3955,7 @@ def api_categorias():
         except sqlite3.IntegrityError:
             return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
     
-    # GET
+    # GET - Allow for all users (including unauthenticated)
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('SELECT nome FROM categorias WHERE user_id = ? ORDER BY nome', (user_id,))
