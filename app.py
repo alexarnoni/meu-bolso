@@ -6,6 +6,7 @@ import hashlib
 import secrets
 import os
 import time
+from config import AppConfig, DatabaseConfig
 
 # Importar blueprints
 from routes.graficos import graficos_bp
@@ -19,12 +20,15 @@ from routes.transferencias import transferencias_bp
 from routes.temas import temas_bp
 from routes.relatorios import relatorios_bp
 from routes.alertas import alertas_bp
-# from utils.security import check_security, record_login_attempt
+from routes.admin import admin_bp
+from routes.perfil import perfil_bp
+from routes.investimentos import investimentos_bp
+from utils.security import verify_password
 
 app = Flask(__name__)
 
 # Configurações de segurança
-app.secret_key = os.environ.get('SECRET_KEY', secrets.token_hex(32))
+app.secret_key = AppConfig.SECRET_KEY
 
 # Registrar blueprints
 app.register_blueprint(graficos_bp)
@@ -38,16 +42,41 @@ app.register_blueprint(transferencias_bp)
 app.register_blueprint(temas_bp)
 app.register_blueprint(relatorios_bp)
 app.register_blueprint(alertas_bp)
-app.config['SESSION_COOKIE_SECURE'] = True  # HTTPS only
+app.register_blueprint(admin_bp)
+app.register_blueprint(perfil_bp)
+app.register_blueprint(investimentos_bp)
+app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
 # Middleware de Segurança Global
 @app.before_request
 def security_middleware():
-    # Verificar honeypots básicos
+    """
+    Middleware de segurança com honeypots inteligentes
+    Permite acesso legítimo ao admin, mas bloqueia scanners/bots
+    """
+    
+    # Lista de honeypots para detectar scanners/bots
     honeypot_paths = ['/admin', '/wp-admin', '/phpmyadmin', '/.env', '/api/admin', '/api/debug', '/api/test']
-    if any(honeypot in request.path for honeypot in honeypot_paths):
+    
+    # EXCEÇÃO: Permitir acesso legítimo ao nosso painel admin
+    if request.path.startswith('/admin'):
+        # Se está logado como admin, permitir acesso total
+        if session.get('user_id') == 'admin':
+            pass  # Acesso legítimo - continuar
+        # Se não está logado, deixar o @admin_required redirecionar
+        elif 'user_id' not in session:
+            pass  # Blueprint cuida do redirecionamento
+        # Se está logado mas NÃO é admin - TENTATIVA SUSPEITA
+        else:
+            # Registrar tentativa de acesso não autorizado
+            print(f"🚨 ALERTA: Usuário '{session.get('user_id')}' tentou acessar {request.path} de {request.remote_addr}")
+            return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+    # Para outros honeypots, sempre bloquear
+    elif any(honeypot in request.path for honeypot in honeypot_paths):
+        # Registrar tentativa de scan/ataque
+        print(f"🚨 HONEYPOT ATIVADO: {request.path} de IP {request.remote_addr}")
         return "Endpoint não encontrado", 404
     
     # Rotação de sessões (expira após 30 minutos de inatividade)
@@ -72,7 +101,7 @@ def security_headers(response):
     return response
 
 # Arquivo do banco de dados
-DB_FILE = 'financas.db'
+DB_FILE = DatabaseConfig.DATABASE_PATH
 
 # Context manager para conexão com o banco
 @contextmanager
@@ -88,6 +117,54 @@ def get_db():
     finally:
         conn.close()
 
+def criar_dados_padrao_usuario(username, conn=None):
+    """Cria categorias e conta padrão para novo usuário"""
+    
+    def _criar(conn):
+        cursor = conn.cursor()
+        
+        # Categorias padrão
+        categorias_padrao = [
+            'PIX',
+            'Parcelamento', 
+            'Serviço',
+            'Variável',
+            'Receita',
+            'Imprevisto',
+            'Alimentação',
+            'Transporte',
+            'Moradia',
+            'Lazer',
+            'Saúde',
+            'Educação'
+        ]
+        
+        for categoria in categorias_padrao:
+            cursor.execute('''
+                INSERT OR IGNORE INTO categorias (nome, user_id) 
+                VALUES (?, ?)
+            ''', (categoria, username))
+        
+        # Contas padrão
+        contas_padrao = [
+            ('Santander', 0.0, '#EC0000'),
+            ('Nubank', 0.0, '#8A05BE'),
+            ('Mercado Pago', 0.0, '#00B1EA'),
+            ('Inter', 0.0, '#FF8C00')
+        ]
+        
+        for nome, saldo, cor in contas_padrao:
+            cursor.execute('''
+                INSERT OR IGNORE INTO contas (nome, saldo_atual, cor, user_id) 
+                VALUES (?, ?, ?, ?)
+            ''', (nome, saldo, cor, username))
+    
+    if conn:
+        _criar(conn)
+    else:
+        with get_db() as conn:
+            _criar(conn)
+
 # Inicializar banco de dados
 def init_db():
     with get_db() as conn:
@@ -97,11 +174,14 @@ def init_db():
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS contas (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT UNIQUE NOT NULL,
+                nome TEXT NOT NULL,
                 saldo_atual REAL NOT NULL DEFAULT 0.0,
                 cor TEXT NOT NULL DEFAULT '#3B82F6',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
-                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username),
+                UNIQUE(nome, user_id)
             )
         ''')
         
@@ -163,15 +243,8 @@ def init_db():
             )
         ''')
         
-        # Inserir contas padrão
-        contas_padrao = [
-            ('Santander', 0.0, '#EC0000'),
-            ('Nubank', 0.0, '#8A05BE'),
-            ('Mercado Pago', 0.0, '#00B1EA'),
-            ('Inter', 0.0, '#FF8C00')
-        ]
-        for nome, saldo, cor in contas_padrao:
-            cursor.execute('INSERT OR IGNORE INTO contas (nome, saldo_atual, cor) VALUES (?, ?, ?)', (nome, saldo, cor))
+        # IMPORTANTE: Não criar mais categorias/contas padrão aqui!
+        # Elas serão criadas quando o usuário se registrar
         
         # Tabela de configurações
         cursor.execute('''
@@ -191,15 +264,13 @@ def init_db():
         cursor.execute('''
             CREATE TABLE IF NOT EXISTS categorias (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT UNIQUE NOT NULL,
-                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                nome TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username)
             )
         ''')
         
-        # Categorias padrão
-        categorias_padrao = ['PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto']
-        for cat in categorias_padrao:
-            cursor.execute('INSERT OR IGNORE INTO categorias (nome) VALUES (?)', (cat,))
         
         # Tabela de transações (versão simplificada)
         cursor.execute('''
@@ -247,6 +318,7 @@ def init_db():
             CREATE TABLE IF NOT EXISTS usuarios (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
+                email TEXT,
                 password_hash TEXT NOT NULL,
                 salt TEXT NOT NULL,
                 ativo BOOLEAN NOT NULL DEFAULT 1,
@@ -255,16 +327,18 @@ def init_db():
             )
         ''')
         
-        # Criar usuário padrão se não existir
+        # Criar usuário admin se não existir
         cursor.execute('SELECT COUNT(*) FROM usuarios')
         if cursor.fetchone()[0] == 0:
-            # Criar usuário padrão: admin / admin123
-            salt = secrets.token_hex(16)
-            password_hash = hashlib.pbkdf2_hmac('sha256', b'admin123', salt.encode(), 100000).hex()
+            from utils.security import hash_password
+            password_hash = hash_password('admin123')
             cursor.execute('''
                 INSERT INTO usuarios (username, password_hash, salt) 
                 VALUES (?, ?, ?)
-            ''', ('admin', password_hash, salt))
+            ''', ('admin', password_hash, ''))
+            
+            # Criar dados padrão para o admin
+            criar_dados_padrao_usuario('admin', conn)
         
         # Índices para melhor performance
         cursor.execute('CREATE INDEX IF NOT EXISTS idx_mes_ano ON transacoes(mes, ano)')
@@ -278,20 +352,14 @@ def init_db():
 init_db()
 
 # Funções de autenticação
-def hash_password(password, salt):
-    return hashlib.pbkdf2_hmac('sha256', password.encode(), salt.encode(), 100000).hex()
+def hash_password(password, salt=None):
+    """Hash da senha usando SHA-256 com salt"""
+    if salt is None:
+        salt = secrets.token_hex(16)
+    password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
+    return f"{salt}:{password_hash}"
 
-def verify_password(username, password):
-    with get_db() as conn:
-        cursor = conn.cursor()
-        cursor.execute('SELECT password_hash, salt FROM usuarios WHERE username = ? AND ativo = 1', (username,))
-        result = cursor.fetchone()
-        
-        if result:
-            stored_hash, salt = result
-            password_hash = hash_password(password, salt)
-            return password_hash == stored_hash
-        return False
+# Função verify_password foi movida para utils/security.py e está sendo importada no topo do arquivo
 
 def login_required(f):
     def decorated_function(*args, **kwargs):
@@ -339,8 +407,8 @@ def calcular_resumo(mes=None, ano=None, user_id=None):
         receitas = resultados.get('receita', 0.0)
         despesas = resultados.get('despesa', 0.0)
         
-        # Buscar saldos por conta
-        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 ORDER BY nome')
+        # Buscar saldos por conta do usuário
+        cursor.execute('SELECT id, nome, saldo_atual, cor FROM contas WHERE ativo = 1 AND user_id = ? ORDER BY nome', (user_id,))
         contas = [dict(row) for row in cursor.fetchall()]
         
         # Calcular saldo total (soma de todas as contas)
@@ -424,6 +492,14 @@ LOGIN_TEMPLATE = '''
                     <input type="text" name="new_username" required 
                            class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
                            placeholder="Escolha um nome de usuário">
+        </div>
+        
+        <div>
+            <label class="block text-sm font-medium text-gray-700 mb-2">Email</label>
+            <input type="email" name="new_email" required 
+                   class="w-full px-4 py-3 border-2 border-gray-300 rounded-lg focus:border-blue-500 focus:outline-none transition-colors"
+                   placeholder="seu@email.com">
+            <p class="text-xs text-gray-500 mt-1">📧 Usado para recuperação de senha</p>
         </div>
                 
                 <div>
@@ -785,6 +861,76 @@ HTML_TEMPLATE = '''
             background-color: #2c5282 !important;
             color: #f7fafc !important;
         }
+        
+        /* Sistema de Abas */
+        .tabs-container {
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+            margin-bottom: 2rem;
+            overflow: hidden;
+        }
+
+        .tabs-header {
+            display: flex;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            padding: 0;
+            overflow-x: auto;
+        }
+
+        .tab-button {
+            flex: 1;
+            padding: 1.25rem 2rem;
+            background: transparent;
+            border: none;
+            color: rgba(255, 255, 255, 0.7);
+            font-weight: 600;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-bottom: 3px solid transparent;
+            white-space: nowrap;
+            min-width: fit-content;
+        }
+
+        .tab-button:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+        }
+
+        .tab-button.active {
+            background: rgba(255, 255, 255, 0.15);
+            color: white;
+            border-bottom-color: white;
+        }
+
+        .tab-content {
+            display: none;
+            animation: fadeIn 0.3s ease;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        /* Modo escuro para abas */
+        .dark-mode .tabs-container {
+            background: #2d3748 !important;
+            border-color: #4a5568 !important;
+        }
+
+        /* Responsivo */
+        @media (max-width: 768px) {
+            .tabs-header {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+            }
+            
+            .tab-button {
+                font-size: 0.875rem;
+                padding: 1rem 1.5rem;
+            }
+        }
     </style>
 </head>
 <body class="bg-gradient-to-br from-slate-50 to-slate-100 min-h-screen">
@@ -794,26 +940,109 @@ HTML_TEMPLATE = '''
             <div class="flex items-center justify-between mb-4">
                 <h1 class="text-3xl font-bold text-slate-800">💰 Controle de Finanças</h1>
                 <div class="flex items-center gap-4">
-                    <div class="text-sm text-slate-600 bg-green-50 px-4 py-2 rounded-lg">
-                        <span class="font-semibold">🗄️ SQLite</span> - Performance otimizada
+                    <div class="text-sm text-slate-600 bg-blue-50 px-4 py-2 rounded-lg">
+                        <span class="font-semibold">👤 <span id="usernameDisplay">Usuário</span></span>
                     </div>
-                        <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm">
-                            🌙 Modo Noturno
-                        </button>
-                    <button onclick="abrirModalContas()" class="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 transition-colors text-sm">
-                        🏦 Contas
+                    <button onclick="toggleDarkMode()" id="darkModeToggle" class="px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm">
+                        🌙 Modo Noturno
                     </button>
-                    <button onclick="abrirModalSenha()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
-                        🔐 Alterar Senha
-                    </button>
+                    <a href="/perfil" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors text-sm">
+                        ⚙️ Meu Perfil
+                    </a>
+                    <!-- BOTÃO ADMIN - só aparece para admin -->
+                    <a href="/admin" id="btnAdmin" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm hidden">
+                        🔐 Painel Admin
+                    </a>
                     <button onclick="logout()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm">
                         🚪 Sair
                     </button>
                 </div>
             </div>
-            
-            <!-- Filtro de mês -->
-            <div class="flex flex-wrap gap-4 mb-4">
+        </div>
+
+        <!-- Sistema de Abas -->
+        <div class="tabs-container">
+            <!-- Header das Abas -->
+            <div class="tabs-header">
+                <button class="tab-button active" onclick="switchTab('resumo')" id="tab-resumo">
+                    💵 Resumo
+                </button>
+                <button class="tab-button" onclick="switchTab('contas')" id="tab-contas">
+                    💳 Contas & Transações
+                </button>
+                <button class="tab-button" onclick="switchTab('investimentos')" id="tab-investimentos">
+                    📈 Investimentos
+                </button>
+                <button class="tab-button" onclick="switchTab('relatorios')" id="tab-relatorios">
+                    📊 Relatórios
+                </button>
+            </div>
+
+            <!-- Conteúdo das Abas -->
+            <div class="p-6">
+                <!-- ABA 1: RESUMO -->
+                <div id="content-resumo" class="tab-content active">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📊 Visão Geral</h2>
+                    
+                    <!-- Cards de Resumo -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                            <p class="text-sm text-green-600 font-medium mb-1">💵 Receitas</p>
+                            <p id="resumo-totalReceitas" class="text-2xl font-bold text-green-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-red-50 p-4 rounded-lg border-2 border-red-200">
+                            <p class="text-sm text-red-600 font-medium mb-1">💸 Despesas</p>
+                            <p id="resumo-totalDespesas" class="text-2xl font-bold text-red-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-blue-50 p-4 rounded-lg border-2 border-blue-200">
+                            <p class="text-sm text-blue-600 font-medium mb-1">📊 Economia</p>
+                            <p id="resumo-totalEconomia" class="text-2xl font-bold text-blue-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
+                            <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
+                            <p id="resumo-saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                        </div>
+                    </div>
+
+                    <!-- Dashboard de Contas (Resumido) -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-bold text-slate-800">🏦 Minhas Contas</h3>
+                            <a href="#" onclick="switchTab('contas'); return false;" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                Ver todas →
+                            </a>
+                        </div>
+                        <div id="resumo-dashboardContas" class="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <!-- Será preenchido via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Últimas Transações -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="text-lg font-bold text-slate-800">📋 Últimas Transações</h3>
+                            <a href="#" onclick="switchTab('contas'); return false;" class="text-blue-600 hover:text-blue-700 text-sm font-medium">
+                                Ver todas →
+                            </a>
+                        </div>
+                        <div id="resumo-ultimasTransacoes" class="space-y-2">
+                            <!-- Será preenchido via JS -->
+                        </div>
+                    </div>
+
+                    <!-- Gráfico Pizza -->
+                    <div class="bg-white rounded-lg shadow-lg p-6">
+                        <h3 class="text-lg font-semibold text-slate-800 mb-4">📊 Gastos por Categoria</h3>
+                        <div class="relative h-64">
+                            <canvas id="resumo-chartCategorias"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ABA 2: CONTAS & TRANSAÇÕES -->
+                <div id="content-contas" class="tab-content">
+                    <!-- Filtro de mês -->
+                    <div class="flex flex-wrap gap-4 mb-4">
                 <select id="mesSelect" class="px-4 py-2 border-2 border-slate-300 rounded-lg">
                     <option value="">Todos os meses</option>
                     <option value="1">Janeiro</option>
@@ -859,66 +1088,6 @@ HTML_TEMPLATE = '''
                 <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
                     <p class="text-sm text-purple-600 font-medium mb-1">💰 Saldo Total</p>
                     <p id="saldoAtual" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
-                </div>
-            </div>
-
-            <!-- Comparativo Mês Anterior -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-xl font-bold text-slate-800">📊 Comparativo com Mês Anterior</h3>
-                    <div class="flex items-center gap-2 text-sm text-slate-600">
-                        <span class="w-3 h-3 bg-green-500 rounded-full"></span>
-                        <span>Melhoria</span>
-                        <span class="w-3 h-3 bg-red-500 rounded-full ml-4"></span>
-                        <span>Piora</span>
-                    </div>
-                </div>
-                
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="comparativoCards">
-                    <!-- Cards serão carregados via JavaScript -->
-                </div>
-            </div>
-
-            <!-- Gráficos -->
-            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                <!-- Gráfico de Gastos por Categoria -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-semibold text-slate-800">📊 Gastos por Categoria</h3>
-                        <button onclick="toggleChartType('categoria')" class="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
-                            🔄 Alternar
-                        </button>
-                    </div>
-                    <div class="relative h-64">
-                        <canvas id="chartCategorias"></canvas>
-                    </div>
-                </div>
-
-                <!-- Gráfico de Comparativo Mensal -->
-                <div class="bg-white rounded-lg shadow-lg p-6">
-                    <div class="flex items-center justify-between mb-4">
-                        <h3 class="text-lg font-semibold text-slate-800">📈 Comparativo Mensal</h3>
-                        <button onclick="toggleChartType('mensal')" class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
-                            🔄 Alternar
-                        </button>
-                    </div>
-                    <div class="relative h-64">
-                        <canvas id="chartMensal"></canvas>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Metas de Economia -->
-            <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
-                <div class="flex items-center justify-between mb-6">
-                    <h3 class="text-xl font-bold text-slate-800">🎯 Metas de Economia</h3>
-                    <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
-                        ➕ Nova Meta
-                    </button>
-                </div>
-                
-                <div id="metasContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    <!-- Metas serão carregadas via JavaScript -->
                 </div>
             </div>
 
@@ -1087,6 +1256,126 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
+                <!-- ABA 3: INVESTIMENTOS (Vazio por enquanto) -->
+                <div id="content-investimentos" class="tab-content">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📈 Meus Investimentos</h2>
+                    
+                    <!-- Resumo -->
+                    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                        <div class="bg-blue-50 p-4 rounded-lg border-2 border-blue-200">
+                            <p class="text-sm text-blue-600 font-medium mb-1">💰 Investido</p>
+                            <p id="inv-totalInvestido" class="text-2xl font-bold text-blue-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-green-50 p-4 rounded-lg border-2 border-green-200">
+                            <p class="text-sm text-green-600 font-medium mb-1">📈 Total Atual</p>
+                            <p id="inv-totalAtual" class="text-2xl font-bold text-green-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-purple-50 p-4 rounded-lg border-2 border-purple-200">
+                            <p class="text-sm text-purple-600 font-medium mb-1">💵 Rendimento</p>
+                            <p id="inv-rendimento" class="text-2xl font-bold text-purple-700">R$ 0,00</p>
+                        </div>
+                        <div class="bg-amber-50 p-4 rounded-lg border-2 border-amber-200">
+                            <p class="text-sm text-amber-600 font-medium mb-1">📊 Percentual</p>
+                            <p id="inv-percentual" class="text-2xl font-bold text-amber-700">0%</p>
+                        </div>
+                    </div>
+                    
+                    <!-- Formulário -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+                        <h3 class="text-lg font-bold text-slate-800 mb-4">➕ Adicionar Investimento</h3>
+                        <form id="formInvestimento" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            <input type="text" id="inv-nome" placeholder="Nome" required class="px-3 py-2 border-2 rounded-lg">
+                            <select id="inv-tipo" class="px-3 py-2 border-2 rounded-lg">
+                                <option value="renda_fixa">🏦 Renda Fixa</option>
+                                <option value="acoes">📈 Ações</option>
+                                <option value="fundos">🏠 Fundos Imob.</option>
+                                <option value="cripto">₿ Criptomoedas</option>
+                            </select>
+                            <input type="number" id="inv-valorInvestido" step="0.01" placeholder="Valor Investido" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="number" id="inv-valorAtual" step="0.01" placeholder="Valor Atual" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="date" id="inv-data" required class="px-3 py-2 border-2 rounded-lg">
+                            <input type="text" id="inv-instituicao" placeholder="Instituição (opcional)" class="px-3 py-2 border-2 rounded-lg">
+                            <div class="md:col-span-2">
+                                <textarea id="inv-obs" placeholder="Observações" class="w-full px-3 py-2 border-2 rounded-lg" rows="2"></textarea>
+                            </div>
+                            <button type="submit" class="md:col-span-2 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold">
+                                ➕ Adicionar
+                            </button>
+                        </form>
+                    </div>
+                    
+                    <!-- Lista -->
+                    <div id="listaInvestimentos" class="space-y-4"></div>
+                </div>
+
+                <!-- ABA 4: RELATÓRIOS -->
+                <div id="content-relatorios" class="tab-content">
+                    <h2 class="text-2xl font-bold text-slate-800 mb-6">📊 Análises e Relatórios</h2>
+                    
+                    <!-- Comparativo Mês Anterior -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-bold text-slate-800">📊 Comparativo com Mês Anterior</h3>
+                            <div class="flex items-center gap-2 text-sm text-slate-600">
+                                <span class="w-3 h-3 bg-green-500 rounded-full"></span>
+                                <span>Melhoria</span>
+                                <span class="w-3 h-3 bg-red-500 rounded-full ml-4"></span>
+                                <span>Piora</span>
+                            </div>
+                        </div>
+                        
+                        <div class="grid grid-cols-1 md:grid-cols-3 gap-6" id="comparativoCards">
+                            <!-- Cards serão carregados via JavaScript -->
+                        </div>
+                    </div>
+
+                    <!-- Gráficos -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+                        <!-- Gráfico de Gastos por Categoria -->
+                        <div class="bg-white rounded-lg shadow-lg p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-semibold text-slate-800">📊 Gastos por Categoria</h3>
+                                <button onclick="toggleChartType('categoria')" class="px-3 py-1 bg-blue-600 text-white rounded text-sm hover:bg-blue-700">
+                                    🔄 Alternar
+                                </button>
+                            </div>
+                            <div class="relative h-64">
+                                <canvas id="chartCategorias"></canvas>
+                            </div>
+                        </div>
+
+                        <!-- Gráfico de Comparativo Mensal -->
+                        <div class="bg-white rounded-lg shadow-lg p-6">
+                            <div class="flex items-center justify-between mb-4">
+                                <h3 class="text-lg font-semibold text-slate-800">📈 Comparativo Mensal</h3>
+                                <button onclick="toggleChartType('mensal')" class="px-3 py-1 bg-green-600 text-white rounded text-sm hover:bg-green-700">
+                                    🔄 Alternar
+                                </button>
+                            </div>
+                            <div class="relative h-64">
+                                <canvas id="chartMensal"></canvas>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Metas de Economia -->
+                    <div class="bg-white rounded-lg shadow-lg p-6 mb-8">
+                        <div class="flex items-center justify-between mb-6">
+                            <h3 class="text-xl font-bold text-slate-800">🎯 Metas de Economia</h3>
+                            <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors text-sm">
+                                ➕ Nova Meta
+                            </button>
+                        </div>
+                        
+                        <div id="metasContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                            <!-- Metas serão carregadas via JavaScript -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
 
     <!-- Modal para alterar senha -->
     <div id="modalSenha" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
@@ -1226,23 +1515,62 @@ HTML_TEMPLATE = '''
                     <div class="mb-6 p-4 bg-slate-50 rounded-lg">
                         <h3 class="text-lg font-semibold text-slate-800 mb-4">➕ Adicionar Nova Conta</h3>
                         <form id="formConta" class="space-y-4">
-                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Nome da Conta</label>
-                                    <input type="text" id="nomeConta" required 
-                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
-                                           placeholder="Ex: Nubank, Itaú, Caixa...">
-                                </div>
-                                <div>
-                                    <label class="block text-sm font-medium text-slate-700 mb-1">Saldo Inicial (R$)</label>
-                                    <input type="number" id="saldoInicial" step="0.01" value="0.00"
-                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Tipo de Conta</label>
+                                <div class="flex gap-4">
+                                    <label class="flex items-center cursor-pointer">
+                                        <input type="radio" name="tipo_conta" value="corrente" checked onchange="toggleTipoConta()"
+                                               class="w-4 h-4 text-blue-600">
+                                        <span class="ml-2 text-sm">💵 Conta Corrente</span>
+                                    </label>
+                                    <label class="flex items-center cursor-pointer">
+                                        <input type="radio" name="tipo_conta" value="cartao" onchange="toggleTipoConta()"
+                                               class="w-4 h-4 text-blue-600">
+                                        <span class="ml-2 text-sm">💳 Cartão de Crédito</span>
+                                    </label>
                                 </div>
                             </div>
+                            
                             <div>
-                                <label class="block text-sm font-medium text-slate-700 mb-1">Cor da Conta</label>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Nome</label>
+                                <input type="text" id="nomeConta" required 
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                       placeholder="Ex: Nubank, Banco Inter...">
+                            </div>
+                            
+                            <!-- Campos para CONTA CORRENTE -->
+                            <div id="camposCorrente">
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Saldo Inicial (R$)</label>
+                                <input type="number" id="saldoInicial" step="0.01" value="0.00"
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                            </div>
+                            
+                            <!-- Campos para CARTÃO -->
+                            <div id="camposCartao" class="hidden space-y-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-slate-700 mb-1">Limite Total (R$)</label>
+                                    <input type="number" id="limiteTotal" step="0.01" value="0.00"
+                                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                           placeholder="Ex: 5000.00">
+                                </div>
+                                <div class="grid grid-cols-2 gap-4">
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">Dia Fechamento</label>
+                                        <input type="number" id="diaFechamento" min="1" max="31" value="10"
+                                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    </div>
+                                    <div>
+                                        <label class="block text-sm font-medium text-slate-700 mb-1">Dia Vencimento</label>
+                                        <input type="number" id="diaVencimento" min="1" max="31" value="15"
+                                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    </div>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Cor</label>
                                 <div class="flex gap-2 flex-wrap">
-                                    <button type="button" onclick="selecionarCor('#3B82F6')" class="w-8 h-8 rounded-full bg-blue-500 border-2 border-blue-700"></button>
+                                    <button type="button" onclick="selecionarCor('#3B82F6')" class="w-8 h-8 rounded-full bg-blue-500 border-2 border-blue-700 ring-4 ring-offset-2"></button>
                                     <button type="button" onclick="selecionarCor('#10B981')" class="w-8 h-8 rounded-full bg-green-500 border-2 border-green-700"></button>
                                     <button type="button" onclick="selecionarCor('#F59E0B')" class="w-8 h-8 rounded-full bg-yellow-500 border-2 border-yellow-700"></button>
                                     <button type="button" onclick="selecionarCor('#EF4444')" class="w-8 h-8 rounded-full bg-red-500 border-2 border-red-700"></button>
@@ -1253,10 +1581,12 @@ HTML_TEMPLATE = '''
                                 </div>
                                 <input type="hidden" id="corConta" value="#3B82F6">
                             </div>
+                            
                             <div id="erroConta" class="hidden text-red-600 text-sm"></div>
                             <div id="sucessoConta" class="hidden text-green-600 text-sm"></div>
+                            
                             <button type="submit" class="w-full px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
-                                ➕ Adicionar Conta
+                                ➕ Adicionar
                             </button>
                         </form>
                     </div>
@@ -1272,6 +1602,103 @@ HTML_TEMPLATE = '''
                     <div class="flex gap-4 mt-6">
                         <button onclick="fecharModalContas()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
                             Fechar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal para editar transação -->
+    <div id="modalEditarTransacao" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-lg shadow-xl max-w-md w-full">
+                <div class="p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-800">✏️ Editar Transação</h2>
+                        <button onclick="fecharModalEditar()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                    </div>
+                    
+                    <input type="hidden" id="editTransacaoId">
+                    
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Tipo</label>
+                            <input type="text" id="editTipo" disabled
+                                   class="w-full px-3 py-2 border-2 border-slate-200 rounded-lg bg-slate-100 text-slate-600"
+                                   placeholder="Receita ou Despesa">
+                            <p class="text-xs text-slate-500 mt-1">⚠️ Tipo não pode ser alterado</p>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Descrição</label>
+                            <input type="text" id="editDescricao" required
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                   placeholder="Ex: Netflix, Salário...">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Valor (R$)</label>
+                            <input type="number" id="editValor" step="0.01" required
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                   placeholder="0,00">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Categoria</label>
+                            <select id="editCategoria" required
+                                    class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <!-- Será preenchido via JS -->
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">Conta</label>
+                            <select id="editConta" required
+                                    class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                <!-- Será preenchido via JS -->
+                            </select>
+                        </div>
+                        
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Mês</label>
+                                <select id="editMes" required
+                                        class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                                    <option value="1">Janeiro</option>
+                                    <option value="2">Fevereiro</option>
+                                    <option value="3">Março</option>
+                                    <option value="4">Abril</option>
+                                    <option value="5">Maio</option>
+                                    <option value="6">Junho</option>
+                                    <option value="7">Julho</option>
+                                    <option value="8">Agosto</option>
+                                    <option value="9">Setembro</option>
+                                    <option value="10">Outubro</option>
+                                    <option value="11">Novembro</option>
+                                    <option value="12">Dezembro</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">Ano</label>
+                                <input type="number" id="editAno" required
+                                       class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
+                                       placeholder="2025">
+                            </div>
+                        </div>
+                        
+                        <div class="flex items-center gap-2">
+                            <input type="checkbox" id="editPago" class="w-4 h-4">
+                            <label for="editPago" class="text-sm font-medium text-slate-700">Pago</label>
+                        </div>
+                    </div>
+                    
+                    <div class="flex gap-4 mt-6">
+                        <button onclick="salvarEdicaoTransacao()" class="flex-1 px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors font-semibold">
+                            💾 Salvar
+                        </button>
+                        <button onclick="fecharModalEditar()" class="px-6 py-3 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors font-semibold">
+                            Cancelar
                         </button>
                     </div>
                 </div>
@@ -1383,6 +1810,22 @@ HTML_TEMPLATE = '''
                     contas: []
                 };
             }
+            try {
+                console.log('Iniciando carregamento de dados...'); // Debug
+                const mes = document.getElementById('mesSelect').value;
+                const ano = document.getElementById('anoSelect').value;
+                
+                const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
+                console.log('URL do resumo:', url); // Debug
+                const res = await fetch(url);
+                console.log('Resposta do resumo:', res.status); // Debug
+                
+                if (!res.ok) {
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                
+                const resumo = await res.json();
+                console.log('Resumo carregado:', resumo); // Debug
             
             // Atualizar cards
             document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
@@ -1407,6 +1850,9 @@ HTML_TEMPLATE = '''
             await carregarTransacoes();
             await carregarCategorias();
             await carregarContas();
+            } catch (error) {
+                console.error('Erro ao carregar dados:', error);
+            }
         }
 
         async function carregarTransacoes() {
@@ -1473,64 +1919,294 @@ HTML_TEMPLATE = '''
 
         async function carregarContas() {
             try {
-            const res = await fetch('/api/contas');
-            const contas = await res.json();
+                console.log('Iniciando carregamento de contas...'); // Debug
+                const res = await fetch('/api/contas');
+                console.log('Resposta da API contas:', res.status, res.statusText); // Debug
                 
+                if (!res.ok) {
+                    const errorText = await res.text();
+                    console.error('Erro na API contas:', res.status, res.statusText);
+                    console.error('Detalhes do erro:', errorText);
+                    throw new Error(`HTTP error! status: ${res.status}`);
+                }
+                
+                const contas = await res.json();
                 console.log('Contas carregadas:', contas); // Debug
-            
-            // Atualizar select de contas
-            const select = document.getElementById('conta');
+                
+                // Atualizar select de contas principal
+                const select = document.getElementById('conta');
                 if (select) {
-            select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                    if (contas && contas.length > 0) {
+                        select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                        console.log('Select de contas atualizado com', contas.length, 'contas'); // Debug
+                    } else {
+                        select.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+                        console.log('Nenhuma conta encontrada'); // Debug
+                    }
+                } else {
+                    console.error('Elemento select com id "conta" não encontrado'); // Debug
+                }
+                
+                // Atualizar select de contas do modal de edição
+                const selectEdit = document.getElementById('editConta');
+                if (selectEdit) {
+                    if (contas && contas.length > 0) {
+                        selectEdit.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
+                    } else {
+                        selectEdit.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+                    }
                 }
                 
                 // Atualizar lista de contas no modal
                 const listaContainer = document.getElementById('listaContas');
                 if (listaContainer) {
-                    listaContainer.innerHTML = contas.map(conta => `
-                        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                            <div class="flex items-center gap-3">
-                                <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                                <div>
-                                    <span class="font-semibold text-slate-800">${conta.nome}</span>
-                                    <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                    if (contas && contas.length > 0) {
+                        listaContainer.innerHTML = contas.map(conta => `
+                            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
+                                    <div>
+                                        <span class="font-semibold text-slate-800">${conta.nome}</span>
+                                        <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
+                                    </div>
+                                </div>
+                                <div class="flex gap-2">
+                                    <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
+                                        ✏️
+                                    </button>
+                                    <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                                        🗑️
+                                    </button>
                                 </div>
                             </div>
-                            <div class="flex gap-2">
-                                <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                                    ✏️
-                                </button>
-                                <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                                    🗑️
-                                </button>
-                            </div>
-                        </div>
-                    `).join('');
+                        `).join('');
+                    } else {
+                        listaContainer.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma conta cadastrada</p>';
+                    }
                 }
             } catch (error) {
                 console.error('Erro ao carregar contas:', error);
+                // Mostrar erro no select de contas
+                const select = document.getElementById('conta');
+                if (select) {
+                    select.innerHTML = '<option value="">Erro ao carregar contas</option>';
+                }
             }
         }
 
         function atualizarDashboardContas(contas) {
             const container = document.getElementById('dashboardContas');
-            container.innerHTML = contas.map(conta => `
-                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-2">
-                        <h4 class="font-semibold text-slate-800">${conta.nome}</h4>
-                        <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                    </div>
-                    <p class="text-2xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
-                        ${formatarMoeda(conta.saldo_atual)}
-                    </p>
-                </div>
-            `).join('');
+            if (!container) {
+                console.error('Container dashboardContas não encontrado');
+                return;
+            }
+            
+            if (!contas || contas.length === 0) {
+                container.innerHTML = '<p class="text-gray-500 col-span-full text-center">Nenhuma conta encontrada</p>';
+                return;
+            }
+            
+            // Separar por tipo
+            const correntes = contas.filter(c => c.tipo_conta === 'corrente');
+            const cartoes = contas.filter(c => c.tipo_conta === 'cartao');
+            
+            let html = '';
+            
+            // Contas Correntes
+            if (correntes.length > 0) {
+                html += '<div class="col-span-full"><h4 class="text-sm font-bold text-slate-600 mb-2">💵 Contas Correntes</h4></div>';
+                correntes.forEach(conta => {
+                    html += `
+                        <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                            </div>
+                            <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(conta.saldo_atual)}
+                            </p>
+                        </div>
+                    `;
+                });
+            }
+            
+            // Cartões de Crédito
+            if (cartoes.length > 0) {
+                html += '<div class="col-span-full mt-4"><h4 class="text-sm font-bold text-slate-600 mb-2">💳 Cartões de Crédito</h4></div>';
+                cartoes.forEach(conta => {
+                    // Calcular limite usado (soma das transações não pagas)
+                    fetch(`/api/contas/${conta.id}/fatura`)
+                        .then(res => res.json())
+                        .then(data => {
+                            const usado = data.conta.limite_usado;
+                            const disponivel = data.conta.limite_disponivel;
+                            const percentual = (usado / conta.limite_total) * 100;
+                            
+                            const cardHtml = `
+                                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                                    <div class="flex items-center justify-between mb-2">
+                                        <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                        <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                                    </div>
+                                    <div class="text-xs text-slate-600 mb-2">
+                                        Limite: ${formatarMoeda(conta.limite_total)}
+                                    </div>
+                                    <div class="mb-2">
+                                        <div class="flex justify-between text-xs text-slate-600 mb-1">
+                                            <span>Usado: ${formatarMoeda(usado)}</span>
+                                            <span>${percentual.toFixed(0)}%</span>
+                                        </div>
+                                        <div class="w-full bg-slate-200 rounded-full h-2">
+                                            <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full" 
+                                                 style="width: ${Math.min(percentual, 100)}%"></div>
+                                        </div>
+                                    </div>
+                                    <div class="text-sm font-bold ${disponivel >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                        Disponível: ${formatarMoeda(disponivel)}
+                                    </div>
+                                    <button onclick="verFatura(${conta.id})" 
+                                            class="mt-2 w-full px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">
+                                        📋 Ver Fatura
+                                    </button>
+                                </div>
+                            `;
+                            
+                            // Adicionar card do cartão
+                            const tempDiv = document.createElement('div');
+                            tempDiv.innerHTML = cardHtml;
+                            container.appendChild(tempDiv.firstElementChild);
+                        });
+                });
+            }
+            
+            container.innerHTML = html;
         }
 
         function abrirModalContas() {
             document.getElementById('modalContas').classList.remove('hidden');
             resetarFormularioContas(); // Resetar formulário para modo de criação
             carregarContas(); // Carregar lista de contas
+        }
+
+        async function verFatura(cartaoId) {
+            const mes = new Date().getMonth() + 1;
+            const ano = new Date().getFullYear();
+            
+            const res = await fetch(`/api/contas/${cartaoId}/fatura?mes=${mes}&ano=${ano}`);
+            const data = await res.json();
+            
+            // Criar modal de fatura
+            const transacoesHtml = data.fatura.transacoes.map(t => `
+                <div class="flex justify-between py-2 border-b">
+                    <span>${t.descricao}</span>
+                    <span class="font-bold">${formatarMoeda(t.valor)}</span>
+                </div>
+            `).join('');
+            
+            const modalHtml = `
+                <div class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="fecharModalFatura()">
+                    <div class="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
+                        <div class="p-6">
+                            <div class="flex justify-between items-center mb-6">
+                                <h2 class="text-2xl font-bold">💳 Fatura ${data.conta.nome}</h2>
+                                <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                            </div>
+                            
+                            <div class="grid grid-cols-2 gap-4 mb-6">
+                                <div class="bg-blue-50 p-4 rounded-lg">
+                                    <p class="text-sm text-blue-600">Limite Total</p>
+                                    <p class="text-xl font-bold text-blue-700">${formatarMoeda(data.conta.limite_total)}</p>
+                                </div>
+                                <div class="bg-purple-50 p-4 rounded-lg">
+                                    <p class="text-sm text-purple-600">Disponível</p>
+                                    <p class="text-xl font-bold text-purple-700">${formatarMoeda(data.conta.limite_disponivel)}</p>
+                                </div>
+                            </div>
+                            
+                            <div class="bg-amber-50 border-2 border-amber-200 p-4 rounded-lg mb-6">
+                                <div class="flex justify-between items-center">
+                                    <div>
+                                        <p class="text-sm text-amber-600">Fatura ${data.fatura.mes}/${data.fatura.ano}</p>
+                                        <p class="text-2xl font-bold text-amber-700">${formatarMoeda(data.fatura.total)}</p>
+                                        <p class="text-xs text-amber-600 mt-1">Vencimento: ${data.conta.dia_vencimento}/${data.fatura.mes}/${data.fatura.ano}</p>
+                                    </div>
+                                    <button onclick="pagarFatura(${cartaoId}, ${data.fatura.mes}, ${data.fatura.ano}, ${data.fatura.pendente})" 
+                                            class="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold"
+                                            ${data.fatura.pendente <= 0 ? 'disabled' : ''}>
+                                        💰 Pagar Fatura
+                                    </button>
+                                </div>
+                            </div>
+                            
+                            <div>
+                                <h3 class="font-bold mb-3">📋 Transações da Fatura</h3>
+                                <div class="space-y-2">
+                                    ${transacoesHtml || '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>'}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // Adicionar modal ao body
+            const modalDiv = document.createElement('div');
+            modalDiv.id = 'modalFatura';
+            modalDiv.innerHTML = modalHtml;
+            document.body.appendChild(modalDiv);
+        }
+
+        function fecharModalFatura() {
+            const modal = document.getElementById('modalFatura');
+            if (modal) {
+                modal.remove();
+            }
+        }
+
+        async function pagarFatura(cartaoId, mes, ano, valor) {
+            // Buscar contas correntes para escolher
+            const res = await fetch('/api/contas');
+            const contas = await res.json();
+            const correntes = contas.filter(c => c.tipo_conta === 'corrente');
+            
+            if (correntes.length === 0) {
+                alert('❌ Você não tem contas correntes para pagar a fatura!');
+                return;
+            }
+            
+            // Criar select de contas
+            const contasHtml = correntes.map(c => 
+                `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
+            ).join('');
+            
+            const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\n')}`);
+            
+            if (!contaSelecionada) return;
+            
+            const contaId = correntes[parseInt(contaSelecionada) - 1]?.id;
+            
+            if (!contaId) {
+                alert('❌ Conta inválida');
+                return;
+            }
+            
+            if (confirm(`Pagar fatura de ${formatarMoeda(valor)}?`)) {
+                const resPagar = await fetch(`/api/contas/${cartaoId}/pagar-fatura`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ conta_origem_id: contaId, mes, ano })
+                });
+                
+                const result = await resPagar.json();
+                
+                if (result.success) {
+                    alert(`✅ ${result.message}`);
+                    fecharModalFatura();
+                    carregarDados();
+                } else {
+                    alert(`❌ Erro: ${result.error}`);
+                }
+            }
         }
 
         function fecharModalContas() {
@@ -1614,6 +2290,9 @@ HTML_TEMPLATE = '''
                         <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
                             ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
                         </button>
+                        <button onclick="editarTransacao(${t.id})" class="px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition-colors text-sm font-medium">
+                            ✏️
+                        </button>
                         <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
                             🗑️
                         </button>
@@ -1625,12 +2304,93 @@ HTML_TEMPLATE = '''
         async function togglePago(id) {
             await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
             carregarDados();
+            atualizarResumo();
         }
 
         async function deletarTransacao(id) {
             if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
                 await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
                 carregarDados();
+                atualizarResumo();
+            }
+        }
+
+        async function editarTransacao(id) {
+            // Buscar dados da transação
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+            const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
+
+            const res = await fetch(url);
+            const data = await res.json(); // data é um array de transações
+            const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
+            
+            if (!transacao) {
+                alert('Transação não encontrada!');
+                return;
+            }
+            
+            // Preencher modal
+            document.getElementById('editTransacaoId').value = transacao.id;
+            document.getElementById('editTipo').value = transacao.tipo;
+            document.getElementById('editDescricao').value = transacao.descricao;
+            document.getElementById('editValor').value = transacao.valor;
+            document.getElementById('editCategoria').value = transacao.categoria;
+            document.getElementById('editConta').value = transacao.conta_id;
+            document.getElementById('editMes').value = transacao.mes;
+            document.getElementById('editAno').value = transacao.ano;
+            document.getElementById('editPago').checked = transacao.pago;
+            
+            // Abrir modal
+            document.getElementById('modalEditarTransacao').classList.remove('hidden');
+        }
+
+        function fecharModalEditar() {
+            document.getElementById('modalEditarTransacao').classList.add('hidden');
+        }
+
+        async function salvarEdicaoTransacao() {
+            const id = document.getElementById('editTransacaoId').value;
+            const dados = {
+                descricao: document.getElementById('editDescricao').value,
+                valor: parseFloat(document.getElementById('editValor').value),
+                categoria: document.getElementById('editCategoria').value,
+                conta_id: parseInt(document.getElementById('editConta').value),
+                mes: parseInt(document.getElementById('editMes').value),
+                ano: parseInt(document.getElementById('editAno').value),
+                pago: document.getElementById('editPago').checked
+            };
+            
+            // Validações
+            if (!dados.descricao || !dados.categoria) {
+                alert('Preencha todos os campos obrigatórios!');
+                return;
+            }
+            
+            if (dados.valor <= 0) {
+                alert('Valor deve ser maior que zero!');
+                return;
+            }
+            
+            try {
+                const res = await fetch(`/api/transacoes/${id}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(dados)
+                });
+                
+                const result = await res.json();
+                
+                if (result.success) {
+                    fecharModalEditar();
+                    carregarDados();
+                    atualizarResumo();
+                    alert('✅ Transação atualizada com sucesso!');
+                } else {
+                    alert('❌ Erro: ' + result.error);
+                }
+            } catch (error) {
+                alert('❌ Erro ao atualizar transação!');
             }
         }
 
@@ -1650,6 +2410,7 @@ HTML_TEMPLATE = '''
             if (res.ok) {
                 document.getElementById('novaCategoria').value = '';
                 carregarDados();
+                atualizarResumo();
             } else {
                 alert('Erro ao adicionar categoria. Ela já existe?');
             }
@@ -1697,22 +2458,52 @@ HTML_TEMPLATE = '''
 
         // Função carregarContas duplicada removida
 
+        // Toggle entre campos de conta corrente e cartão
+        function toggleTipoConta() {
+            const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+            const camposCorrente = document.getElementById('camposCorrente');
+            const camposCartao = document.getElementById('camposCartao');
+            
+            if (tipoSelecionado === 'corrente') {
+                camposCorrente.classList.remove('hidden');
+                camposCartao.classList.add('hidden');
+            } else {
+                camposCorrente.classList.add('hidden');
+                camposCartao.classList.remove('hidden');
+            }
+        }
+
         async function criarConta() {
             const nome = document.getElementById('nomeConta').value.trim();
-            // Converter vírgula para ponto e depois para float
-            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-            const saldo = parseFloat(saldoStr) || 0;
+            const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
             const cor = document.getElementById('corConta').value;
             
+            let dados = { nome, tipo_conta: tipoSelecionado, cor };
+            
+            if (tipoSelecionado === 'corrente') {
+                const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+                dados.saldo_atual = parseFloat(saldoStr) || 0;
+            } else {
+                const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
+                dados.limite_total = parseFloat(limiteStr) || 0;
+                dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
+                dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
+                
+                if (dados.limite_total <= 0) {
+                    document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
+                    document.getElementById('erroConta').classList.remove('hidden');
+                    return;
+                }
+            }
+            
             if (!nome) {
-                document.getElementById('erroConta').textContent = 'Nome da conta é obrigatório';
+                document.getElementById('erroConta').textContent = 'Nome é obrigatório';
                 document.getElementById('erroConta').classList.remove('hidden');
                 return;
             }
             
             try {
-                const dados = { nome, saldo_atual: saldo, cor };
-                console.log('Enviando dados:', dados); // Debug
+                console.log('Enviando dados:', dados);
                 
                 const response = await fetch('/api/contas', {
                     method: 'POST',
@@ -1720,22 +2511,25 @@ HTML_TEMPLATE = '''
                     body: JSON.stringify(dados)
                 });
                 
-                console.log('Status da resposta:', response.status); // Debug
                 const result = await response.json();
-                console.log('Resposta do servidor:', result); // Debug
                 
                 if (result.success) {
-                    document.getElementById('sucessoConta').textContent = 'Conta criada com sucesso!';
+                    document.getElementById('sucessoConta').textContent = result.message;
                     document.getElementById('sucessoConta').classList.remove('hidden');
                     document.getElementById('formConta').reset();
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    toggleTipoConta(); // Reset visual
+                carregarContas();
+                carregarDados();
+                atualizarResumo();
+                    setTimeout(() => {
+                        document.getElementById('sucessoConta').classList.add('hidden');
+                    }, 3000);
                 } else {
                     document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
                     document.getElementById('erroConta').classList.remove('hidden');
                 }
             } catch (error) {
-                console.error('Erro na requisição:', error); // Debug
+                console.error('Erro na requisição:', error);
                 document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
                 document.getElementById('erroConta').classList.remove('hidden');
             }
@@ -1799,8 +2593,9 @@ HTML_TEMPLATE = '''
                     resetarFormularioContas();
                     
                     // Recarregar contas
-                    carregarContas();
-                    carregarDados();
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
+                    atualizarResumo();
                 } else {
                     alert('Erro ao atualizar conta: ' + result.error);
                 }
@@ -1838,8 +2633,9 @@ HTML_TEMPLATE = '''
             if (confirm('Tem certeza que deseja deletar esta conta?')) {
                 try {
                     await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-                    carregarContas();
-                    carregarDados(); // Atualizar resumo
+                    carregarContas(); // Atualizar lista no modal
+                    carregarDados(); // Atualizar resumo e dropdown de transações
+                    atualizarResumo();
                 } catch (error) {
                     alert('Erro ao deletar conta');
                 }
@@ -2016,6 +2812,7 @@ HTML_TEMPLATE = '''
                 document.getElementById('anoTransacao').value = hoje.getFullYear();
                 document.getElementById('parcelamento_fields').classList.add('hidden');
                 carregarDados();
+                atualizarResumo();
             } else {
                 alert('Erro ao adicionar transação!');
             }
@@ -2529,8 +3326,340 @@ HTML_TEMPLATE = '''
             console.error('Promise rejeitada:', event.reason);
         });
 
-        // Carregar dados ao iniciar
+        // Carregar nome do usuário
+        async function carregarNomeUsuario() {
+            try {
+                const response = await fetch('/api/user-info');
+                if (response.ok) {
+                    const data = await response.json();
+                    document.getElementById('usernameDisplay').textContent = data.username;
+                    
+                    // Mostrar botão admin apenas para admin
+                    if (data.username === 'admin') {
+                        document.getElementById('btnAdmin').classList.remove('hidden');
+                    }
+                }
+            } catch (error) {
+                console.error('Erro ao carregar nome do usuário:', error);
+            }
+        }
+
+        // ===== FUNÇÕES BÁSICAS =====
+        
+        // Função para atualizar resumo quando houver mudanças
+        function atualizarResumo() {
+            // Se estivermos na aba de resumo, recarregar
+            if (document.getElementById('content-resumo').classList.contains('active')) {
+                carregarResumo();
+            }
+        }
+        
+        function toggleDarkMode() {
+            document.body.classList.toggle('dark-mode');
+            const btn = document.getElementById('darkModeToggle');
+            if (document.body.classList.contains('dark-mode')) {
+                btn.innerHTML = '☀️ Modo Claro';
+                localStorage.setItem('darkMode', 'true');
+            } else {
+                btn.innerHTML = '🌙 Modo Noturno';
+                localStorage.setItem('darkMode', 'false');
+            }
+        }
+
+        async function logout() {
+            if (confirm('Sair?')) {
+                await fetch('/logout', {method: 'POST'});
+                window.location.href = '/login';
+            }
+        }
+
+        async function adicionarCategoria() {
+            const nome = document.getElementById('novaCategoria').value.trim();
+            if (!nome) return alert('Digite o nome!');
+            
+            const res = await fetch('/api/categorias', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({nome})
+            });
+            
+            if (res.ok) {
+                document.getElementById('novaCategoria').value = '';
+                carregarDados();
+            } else {
+                alert('Erro!');
+            }
+        }
+
+        // ===== FUNÇÕES DO SISTEMA DE ABAS =====
+        
+        // Função para trocar de aba
+        function switchTab(tabName) {
+            // Remover active de todos os botões e conteúdos
+            document.querySelectorAll('.tab-button').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            document.querySelectorAll('.tab-content').forEach(content => {
+                content.classList.remove('active');
+            });
+            
+            // Adicionar active no botão e conteúdo selecionado
+            document.getElementById(`tab-${tabName}`).classList.add('active');
+            document.getElementById(`content-${tabName}`).classList.add('active');
+            
+            // Carregar dados específicos da aba
+            if (tabName === 'resumo') {
+                carregarResumo();
+            } else if (tabName === 'investimentos') {
+                carregarInvestimentos();
+            } else if (tabName === 'relatorios') {
+                carregarComparativo();
+                criarGraficoCategorias();
+                criarGraficoMensal();
+                carregarMetas();
+            }
+        }
+
+        // Função para carregar dados do resumo
+        async function carregarResumo() {
+            try {
+                const res = await fetch('/api/resumo');
+                const resumo = await res.json();
+                
+                // Atualizar cards do resumo
+                document.getElementById('resumo-totalReceitas').textContent = formatarMoeda(resumo.receitas);
+                document.getElementById('resumo-totalDespesas').textContent = formatarMoeda(resumo.despesas);
+                document.getElementById('resumo-totalEconomia').textContent = formatarMoeda(resumo.economia);
+                document.getElementById('resumo-saldoAtual').textContent = formatarMoeda(resumo.saldo);
+                
+                // Dashboard de contas (resumido)
+                const containerResumo = document.getElementById('resumo-dashboardContas');
+                if (resumo.contas && resumo.contas.length > 0) {
+                    containerResumo.innerHTML = resumo.contas.slice(0, 4).map(conta => `
+                        <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
+                            <div class="flex items-center justify-between mb-2">
+                                <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
+                                <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
+                            </div>
+                            <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(conta.saldo_atual)}
+                            </p>
+                        </div>
+                    `).join('');
+                }
+                
+                // Últimas 5 transações
+                const resTransacoes = await fetch('/api/transacoes');
+                const transacoes = await resTransacoes.json();
+                const ultimas = transacoes.slice(0, 5);
+                
+                const containerTransacoes = document.getElementById('resumo-ultimasTransacoes');
+                if (ultimas.length > 0) {
+                    containerTransacoes.innerHTML = ultimas.map(t => `
+                        <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50' : 'bg-red-50'} border">
+                            <div class="flex-1">
+                                <span class="font-semibold text-slate-800 text-sm">${t.descricao}</span>
+                                <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full ml-2">${t.categoria}</span>
+                            </div>
+                            <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'}">
+                                ${formatarMoeda(t.valor)}
+                            </span>
+                        </div>
+                    `).join('');
+                } else {
+                    containerTransacoes.innerHTML = '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>';
+                }
+                
+                // Gráfico de categorias (resumo)
+                criarGraficoResumo();
+            } catch (error) {
+                console.error('Erro ao carregar resumo:', error);
+            }
+        }
+
+        // Criar gráfico do resumo
+        let chartResumo = null;
+        async function criarGraficoResumo() {
+            const ctx = document.getElementById('resumo-chartCategorias');
+            if (!ctx) return;
+            
+            if (chartResumo) {
+                chartResumo.destroy();
+            }
+
+            try {
+                const mes = new Date().getMonth() + 1;
+                const ano = new Date().getFullYear();
+                
+                const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
+                const dados = await response.json();
+
+                const cores = [
+                    '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', 
+                    '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
+                ];
+
+                chartResumo = new Chart(ctx.getContext('2d'), {
+                    type: 'pie',
+                    data: {
+                        labels: dados.labels,
+                        datasets: [{
+                            data: dados.values,
+                            backgroundColor: cores.slice(0, dados.labels.length),
+                            borderColor: cores.slice(0, dados.labels.length),
+                            borderWidth: 2
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    padding: 15,
+                                    usePointStyle: true,
+                                    font: { size: 11 }
+                                }
+                            },
+                            tooltip: {
+                                callbacks: {
+                                    label: function(context) {
+                                        const valor = context.parsed;
+                                        const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                        const percentual = ((valor / total) * 100).toFixed(1);
+                                        return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+            } catch (error) {
+                console.error('Erro ao carregar gráfico de categorias:', error);
+            }
+        }
+
+        // ===== FIM DAS FUNÇÕES DE ABAS =====
+
+        // Carregar dados ao iniciar (assumindo que usuário está logado)
+        // Carregar aba inicial (resumo)
+        carregarResumo();
+        
+        // Carregar dados da aba de contas
         carregarDados();
+        carregarNomeUsuario();
+        
+        // Garantir que as contas sejam carregadas no dropdown de transações
+        setTimeout(() => {
+            carregarContas();
+        }, 100);
+
+        // ============ INVESTIMENTOS ============
+
+        async function carregarInvestimentos() {
+            const [resResumo, resLista] = await Promise.all([
+                fetch('/api/investimentos/resumo'),
+                fetch('/api/investimentos')
+            ]);
+            
+            const resumo = await resResumo.json();
+            const lista = await resLista.json();
+            
+            // Cards resumo
+            document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
+            document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
+            document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
+            document.getElementById('inv-percentual').textContent = resumo.percentual.toFixed(2) + '%';
+            
+            // Lista
+            const container = document.getElementById('listaInvestimentos');
+            if (lista.length === 0) {
+                container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento cadastrado</p>';
+                return;
+            }
+            
+            container.innerHTML = lista.map(inv => `
+                <div class="bg-white rounded-lg shadow-lg p-6 border-2 hover:shadow-xl transition-shadow">
+                    <div class="flex justify-between items-start mb-4">
+                        <div>
+                            <h4 class="text-lg font-bold text-slate-800">${inv.nome}</h4>
+                            <p class="text-sm text-slate-600">${getTipoLabel(inv.tipo)}</p>
+                            ${inv.instituicao ? `<p class="text-xs text-slate-500">${inv.instituicao}</p>` : ''}
+                        </div>
+                        <div class="flex gap-2">
+                            <button onclick="deletarInvestimento(${inv.id})" class="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700">
+                                🗑️
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-3 gap-4 text-sm">
+                        <div>
+                            <p class="text-slate-600">Investido</p>
+                            <p class="font-bold text-slate-800">${formatarMoeda(inv.valor_investido)}</p>
+                        </div>
+                        <div>
+                            <p class="text-slate-600">Atual</p>
+                            <p class="font-bold text-blue-600">${formatarMoeda(inv.valor_atual)}</p>
+                        </div>
+                        <div>
+                            <p class="text-slate-600">Rendimento</p>
+                            <p class="font-bold ${inv.rendimento >= 0 ? 'text-green-600' : 'text-red-600'}">
+                                ${formatarMoeda(inv.rendimento)} <span class="text-xs">(${inv.percentual.toFixed(2)}%)</span>
+                            </p>
+                        </div>
+                    </div>
+                    ${inv.observacoes ? `<p class="text-xs text-slate-500 mt-3 pt-3 border-t">${inv.observacoes}</p>` : ''}
+                </div>
+            `).join('');
+        }
+
+        function getTipoLabel(tipo) {
+            const tipos = {
+                'renda_fixa': '🏦 Renda Fixa',
+                'acoes': '📈 Ações',
+                'fundos': '🏠 Fundos Imobiliários',
+                'cripto': '₿ Criptomoedas'
+            };
+            return tipos[tipo] || tipo;
+        }
+
+        // Form submit
+        document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            const dados = {
+                nome: document.getElementById('inv-nome').value,
+                tipo: document.getElementById('inv-tipo').value,
+                valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
+                valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
+                data_investimento: document.getElementById('inv-data').value,
+                instituicao: document.getElementById('inv-instituicao').value || null,
+                observacoes: document.getElementById('inv-obs').value || null
+            };
+            
+            const res = await fetch('/api/investimentos', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(dados)
+            });
+            
+            if (res.ok) {
+                document.getElementById('formInvestimento').reset();
+                carregarInvestimentos();
+                alert('✅ Investimento adicionado!');
+            } else {
+                alert('❌ Erro ao adicionar');
+            }
+        });
+
+        async function deletarInvestimento(id) {
+            if (confirm('🗑️ Deletar este investimento?')) {
+                await fetch(`/api/investimentos/${id}`, {method: 'DELETE'});
+                carregarInvestimentos();
+            }
+        }
+
     </script>
     
     <!-- Rodapé Profissional -->
@@ -2703,18 +3832,40 @@ def login():
             username = request.form.get('username')
             password = request.form.get('password')
             
-            if verify_password(username, password):
-                # Login bem-sucedido
-                session['user_id'] = username
-                update_last_login(username)
-                return redirect(url_for('index'))
-            else:
+            # Verificar credenciais no banco
+            with get_db() as conn:
+                cursor = conn.cursor()
+                cursor.execute('SELECT username, password_hash FROM usuarios WHERE username = ? AND ativo = 1', (username,))
+                user = cursor.fetchone()
+                
+                if user and verify_password(password, user[1]):
+                    # Login bem-sucedido
+                    session['user_id'] = username
+                    update_last_login(username)
+                    
+                    # ✨ AUTO-CRIAR DADOS PADRÃO (se necessário)
+                    # Verificação rápida (~1-2ms) que protege contra casos extremos
+                    with get_db() as conn:
+                        cursor = conn.cursor()
+                        
+                        # Verificar se tem categorias
+                        cursor.execute('SELECT COUNT(*) FROM categorias WHERE user_id = ?', (username,))
+                        qtd_categorias = cursor.fetchone()[0]
+                        
+                        # Só cria se realmente não tiver (caso raro após rodar o script)
+                        if qtd_categorias == 0:
+                            print(f"✨ Auto-criando dados padrão para {username}")
+                            criar_dados_padrao_usuario(username, conn)
+                    
+                    return redirect(url_for('index'))
+                
                 # Login falhado
                 return render_template_string(LOGIN_TEMPLATE, error="Usuário ou senha inválidos"), 401
         
         elif action == 'register':
             # Cadastro de novo usuário
             username = request.form.get('new_username')
+            email = request.form.get('new_email')
             password = request.form.get('new_password')
             confirm_password = request.form.get('confirm_password')
             
@@ -2728,6 +3879,10 @@ def login():
             if len(password) < 6:
                 return render_template_string(LOGIN_TEMPLATE), 400
             
+            # Validação de email
+            if not email or '@' not in email:
+                return render_template_string(LOGIN_TEMPLATE), 400
+            
             try:
                 with get_db() as conn:
                     cursor = conn.cursor()
@@ -2738,12 +3893,14 @@ def login():
                         return render_template_string(LOGIN_TEMPLATE), 400
                     
                     # Criar novo usuário
-                    salt = secrets.token_hex(16)
-                    password_hash = hash_password(password, salt)
+                    password_hash = hash_password(password)
                     cursor.execute('''
-                        INSERT INTO usuarios (username, password_hash, salt)
-                        VALUES (?, ?, ?)
-                    ''', (username, password_hash, salt))
+                        INSERT INTO usuarios (username, email, password_hash, salt)
+                        VALUES (?, ?, ?, ?)
+                    ''', (username, email, password_hash, ''))
+                    
+                    # ✨ CRIAR DADOS PADRÃO PARA O NOVO USUÁRIO
+                    criar_dados_padrao_usuario(username, conn)
                 
                 # Fazer login automaticamente
                 session['user_id'] = username
@@ -2765,11 +3922,19 @@ def logout():
 def index():
     return render_template_string(HTML_TEMPLATE)
 
+@app.route('/api/user-info')
+@login_required
+def api_user_info():
+    user_id = session.get('user_id')
+    return jsonify({'username': user_id})
+
 
 
 
 @app.route('/api/categorias', methods=['GET', 'POST'])
 def api_categorias():
+    user_id = session.get('user_id')
+    
     if request.method == 'POST':
         # Only allow POST for authenticated users
         if 'user_id' not in session:
@@ -2780,7 +3945,12 @@ def api_categorias():
         try:
             with get_db() as conn:
                 cursor = conn.cursor()
-                cursor.execute('INSERT INTO categorias (nome) VALUES (?)', (nome,))
+                # Verificar se já existe para este usuário
+                cursor.execute('SELECT id FROM categorias WHERE nome = ? AND user_id = ?', (nome, user_id))
+                if cursor.fetchone():
+                    return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
+                
+                cursor.execute('INSERT INTO categorias (nome, user_id) VALUES (?, ?)', (nome, user_id))
             return jsonify({'success': True})
         except sqlite3.IntegrityError:
             return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
@@ -2788,8 +3958,9 @@ def api_categorias():
     # GET - Allow for all users (including unauthenticated)
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('SELECT nome FROM categorias ORDER BY nome')
+        cursor.execute('SELECT nome FROM categorias WHERE user_id = ? ORDER BY nome', (user_id,))
         categorias = [row['nome'] for row in cursor.fetchall()]
+        print(f"Categorias encontradas: {categorias}")  # Debug
     
     return jsonify(categorias)
 
@@ -2837,18 +4008,26 @@ def api_change_password():
     if len(nova_senha) < 6:
         return jsonify({'success': False, 'error': 'Nova senha deve ter pelo menos 6 caracteres'}), 400
     
-    # Verificar senha atual
-    username = session.get('user_id')
-    if not verify_password(username, senha_atual):
-        return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 400
+    user_id = session.get('user_id')
     
-    # Atualizar senha
+    # Verificar senha atual
     with get_db() as conn:
         cursor = conn.cursor()
-        salt = secrets.token_hex(16)
-        password_hash = hash_password(nova_senha, salt)
-        cursor.execute('UPDATE usuarios SET password_hash = ?, salt = ? WHERE username = ?', 
-                      (password_hash, salt, username))
+        cursor.execute('SELECT password_hash FROM usuarios WHERE username = ? AND ativo = 1', (user_id,))
+        user = cursor.fetchone()
+        
+        if not user or not verify_password(senha_atual, user[0]):
+            return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
+    
+    # Atualizar senha com hash correto
+    with get_db() as conn:
+        cursor = conn.cursor()
+        password_hash = hash_password(nova_senha)
+        cursor.execute('''
+            UPDATE usuarios 
+            SET password_hash = ?
+            WHERE username = ?
+        ''', (password_hash, user_id))
     
     return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
 

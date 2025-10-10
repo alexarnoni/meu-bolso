@@ -155,9 +155,10 @@ def record_login_attempt(ip_address, username, success):
     else:
         security_manager.record_failed_attempt(ip_address, username)
 
-def hash_password(password):
+def hash_password(password, salt=None):
     """Hash da senha usando SHA-256 com salt"""
-    salt = secrets.token_hex(16)
+    if salt is None:
+        salt = secrets.token_hex(16)
     password_hash = hashlib.sha256((password + salt).encode()).hexdigest()
     return f"{salt}:{password_hash}"
 
