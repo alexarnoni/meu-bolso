@@ -2219,23 +2219,22 @@ HTML_TEMPLATE = '''
             const contas = await res.json();
             
             const container = document.getElementById('formularioContas');
-                if (container) {
-            container.innerHTML = contas.map(conta => `
-                <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
-                    <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
-                        <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
-                               class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+            if (container) {
+                container.innerHTML = contas.map(conta => `
+                    <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
+                        <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
+                        <div class="flex-1">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
+                            <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
+                                   class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
+                        </div>
                     </div>
-                </div>
-            `).join('');
-                } else {
-                    console.warn('Elemento formularioContas não encontrado');
-                }
-            } catch (error) {
-                console.error('Erro ao carregar formulário de contas:', error);
+                `).join('');
+            } else {
+                console.warn('Elemento formularioContas não encontrado');
             }
+        } catch (error) {
+            console.error('Erro ao carregar formulário de contas:', error);
         }
 
         async function salvarSaldosContas() {
@@ -3356,12 +3355,7 @@ HTML_TEMPLATE = '''
         
         // Função toggleDarkMode removida - já existe uma versão mais completa acima
 
-        async function logout() {
-            if (confirm('Sair?')) {
-                await fetch('/logout', {method: 'POST'});
-                window.location.href = '/login';
-            }
-        }
+        // Função logout removida - já existe uma versão acima
 
         async function adicionarCategoria() {
             const nome = document.getElementById('novaCategoria').value.trim();
