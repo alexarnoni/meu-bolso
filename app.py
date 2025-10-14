@@ -1384,7 +1384,7 @@ HTML_TEMPLATE = '''
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-6">
                         <h2 class="text-2xl font-bold text-slate-800">🔐 Alterar Senha</h2>
-                        <button onclick="fecharModalSenha()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                        <button onclick="fecharModalSenha()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
                     </div>
                     
                     <form id="formSenha" class="space-y-4">
@@ -1430,7 +1430,7 @@ HTML_TEMPLATE = '''
                         <div class="p-6">
                             <div class="flex items-center justify-between mb-6">
                                 <h2 class="text-2xl font-bold text-slate-800">🎯 Gerenciar Metas</h2>
-                                <button onclick="fecharModalMetas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                                <button onclick="fecharModalMetas()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
                             </div>
                             
                             <!-- Formulário para criar meta -->
@@ -1508,7 +1508,7 @@ HTML_TEMPLATE = '''
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-6">
                         <h2 class="text-2xl font-bold text-slate-800">🏦 Gerenciar Contas</h2>
-                        <button onclick="fecharModalContas()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                        <button onclick="fecharModalContas()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
                     </div>
                     
                     <!-- Formulário para criar conta -->
@@ -1616,7 +1616,7 @@ HTML_TEMPLATE = '''
                 <div class="p-6">
                     <div class="flex items-center justify-between mb-6">
                         <h2 class="text-2xl font-bold text-slate-800">✏️ Editar Transação</h2>
-                        <button onclick="fecharModalEditar()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                        <button onclick="fecharModalEditar()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
                     </div>
                     
                     <input type="hidden" id="editTransacaoId">
@@ -2109,7 +2109,7 @@ HTML_TEMPLATE = '''
                         <div class="p-6">
                             <div class="flex justify-between items-center mb-6">
                                 <h2 class="text-2xl font-bold">💳 Fatura ${data.conta.nome}</h2>
-                                <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-slate-600 text-2xl">×</button>
+                                <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
                             </div>
                             
                             <div class="grid grid-cols-2 gap-4 mb-6">
@@ -3354,17 +3354,7 @@ HTML_TEMPLATE = '''
             }
         }
         
-        function toggleDarkMode() {
-            document.body.classList.toggle('dark-mode');
-            const btn = document.getElementById('darkModeToggle');
-            if (document.body.classList.contains('dark-mode')) {
-                btn.innerHTML = '☀️ Modo Claro';
-                localStorage.setItem('darkMode', 'true');
-            } else {
-                btn.innerHTML = '🌙 Modo Noturno';
-                localStorage.setItem('darkMode', 'false');
-            }
-        }
+        // Função toggleDarkMode removida - já existe uma versão mais completa acima
 
         async function logout() {
             if (confirm('Sair?')) {
