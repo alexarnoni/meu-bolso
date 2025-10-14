@@ -43,7 +43,7 @@ def api_perfil_dados():
         
         # Dados básicos
         cursor.execute('''
-            SELECT username, email, criado_em, ultimo_login
+            SELECT username, criado_em, ultimo_login
             FROM usuarios WHERE username = ?
         ''', (user_id,))
         user = dict(cursor.fetchone())
@@ -61,32 +61,7 @@ def api_perfil_dados():
     
     return jsonify(user)
 
-@perfil_bp.route('/api/perfil/atualizar-email', methods=['POST'])
-@login_required
-def api_atualizar_email():
-    """Atualiza email do usuário"""
-    dados = request.json
-    novo_email = dados.get('email', '').strip()
-    user_id = session.get('user_id')
-    
-    if not novo_email or '@' not in novo_email:
-        return jsonify({'success': False, 'error': 'Email inválido'}), 400
-    
-    try:
-        with get_db() as conn:
-            cursor = conn.cursor()
-            
-            # Verificar se email já está em uso por outro usuário
-            cursor.execute('SELECT username FROM usuarios WHERE email = ? AND username != ?', (novo_email, user_id))
-            if cursor.fetchone():
-                return jsonify({'success': False, 'error': 'Email já está em uso'}), 400
-            
-            # Atualizar email
-            cursor.execute('UPDATE usuarios SET email = ? WHERE username = ?', (novo_email, user_id))
-        
-        return jsonify({'success': True, 'message': 'Email atualizado com sucesso!'})
-    except Exception as e:
-        return jsonify({'success': False, 'error': str(e)}), 500
+# Função de email removida - tabela usuarios não possui coluna email
 
 @perfil_bp.route('/api/perfil/alterar-senha', methods=['POST'])
 @login_required
@@ -175,23 +150,7 @@ PERFIL_TEMPLATE = '''
             </div>
         </div>
 
-        <!-- Email -->
-        <div class="bg-white rounded-lg shadow-lg p-6 mb-6 fade-in">
-            <h2 class="text-xl font-bold text-slate-800 mb-4">📧 Email</h2>
-            <form id="formEmail" class="space-y-4">
-                <div>
-                    <label class="block text-sm font-medium text-slate-700 mb-2">Endereço de Email</label>
-                    <input type="email" id="email" required
-                           class="w-full px-4 py-3 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none"
-                           placeholder="seu@email.com">
-                    <p class="text-xs text-slate-500 mt-1">📧 Usado para recuperação de senha</p>
-                </div>
-                <div id="msgEmail" class="hidden"></div>
-                <button type="submit" class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-semibold">
-                    💾 Salvar Email
-                </button>
-            </form>
-        </div>
+        <!-- Seção de email removida - tabela usuarios não possui coluna email -->
 
         <!-- Alterar Senha -->
         <div class="bg-white rounded-lg shadow-lg p-6 mb-6 fade-in">
@@ -227,39 +186,13 @@ PERFIL_TEMPLATE = '''
             const data = await res.json();
             
             document.getElementById('username').textContent = data.username;
-            document.getElementById('email').value = data.email || '';
+            // Campo de email removido
             document.getElementById('criado_em').textContent = formatarData(data.criado_em);
             document.getElementById('ultimo_login').textContent = data.ultimo_login ? formatarData(data.ultimo_login) : 'Nunca';
             document.getElementById('total_transacoes').textContent = data.stats.total_transacoes;
         }
 
-        // Atualizar email
-        document.getElementById('formEmail').addEventListener('submit', async (e) => {
-            e.preventDefault();
-            
-            const email = document.getElementById('email').value;
-            const msg = document.getElementById('msgEmail');
-            
-            try {
-                const res = await fetch('/api/perfil/atualizar-email', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ email })
-                });
-                
-                const data = await res.json();
-                
-                msg.className = data.success ? 'text-green-600 text-sm' : 'text-red-600 text-sm';
-                msg.textContent = data.success ? data.message : data.error;
-                msg.classList.remove('hidden');
-                
-                setTimeout(() => msg.classList.add('hidden'), 3000);
-            } catch (error) {
-                msg.className = 'text-red-600 text-sm';
-                msg.textContent = 'Erro ao atualizar email';
-                msg.classList.remove('hidden');
-            }
-        });
+        // Event listener de email removido
 
         // Alterar senha
         document.getElementById('formSenha').addEventListener('submit', async (e) => {
