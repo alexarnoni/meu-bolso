@@ -1706,92 +1706,121 @@ HTML_TEMPLATE = '''
         </div>
     </div>
 
-    <script>
-        // Inicializar mês/ano atual
-        const hoje = new Date();
-        document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
-        document.getElementById('anoTransacao').value = hoje.getFullYear();
+    <script src="/static/js/main.js"></script>
+    
+    <!-- Rodapé Profissional -->
+    <footer class="mt-16 bg-gradient-to-r from-slate-800 to-slate-900 text-white dark-mode:from-slate-900 dark-mode:to-slate-800">
+        <div class="container mx-auto px-4 py-12">
+            <!-- Seção Principal -->
+            <div class="grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
+                <!-- Logo e Descrição -->
+                <div class="md:col-span-2 footer-item">
+                    <div class="flex items-center gap-3 mb-4">
+                        <div class="w-12 h-12 bg-gradient-to-r from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                            <span class="text-2xl font-bold text-white">💰</span>
+                        </div>
+                        <div>
+                            <h3 class="text-2xl font-bold">Meu Bolso</h3>
+                            <p class="text-slate-300 text-sm">Sistema de Controle Financeiro</p>
+                        </div>
+                    </div>
+                    <p class="text-slate-300 mb-4 max-w-md">
+                        Gerencie suas finanças pessoais de forma inteligente e eficiente. 
+                        Controle receitas, despesas, metas e muito mais em uma plataforma moderna e segura.
+                    </p>
+                    <div class="flex gap-4">
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors">
+                            <span class="text-xl">📧</span>
+                        </a>
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors">
+                            <span class="text-xl">🐙</span>
+                        </a>
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors">
+                            <span class="text-xl">💼</span>
+                        </a>
+                    </div>
+                </div>
 
-        // Inicializar modo noturno
-        const darkMode = localStorage.getItem('darkMode') === 'true';
-        if (darkMode) {
-            document.body.classList.add('dark-mode');
-            document.getElementById('darkModeToggle').innerHTML = '☀️ Modo Claro';
-            document.getElementById('darkModeToggle').className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
-        }
+                <!-- Funcionalidades -->
+                <div class="footer-item">
+                    <h4 class="text-lg font-semibold mb-4">🚀 Funcionalidades</h4>
+                    <ul class="space-y-2 text-sm text-slate-300">
+                        <li class="flex items-center gap-2">
+                            <span class="text-green-400">✓</span>
+                            Controle de Receitas e Despesas
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="text-green-400">✓</span>
+                            Gráficos Interativos
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="text-green-400">✓</span>
+                            Metas de Economia
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span class="text-green-400">✓</span>
+                            Relatórios Detalhados
+                        </li>
+                    </ul>
+                </div>
 
-        // Toggle modo noturno com animações
-        function toggleDarkMode() {
-            const body = document.body;
-            const toggle = document.getElementById('darkModeToggle');
-            
-            // Adicionar classe de transição
-            body.classList.add('dark-mode-transition');
-            
-            // Efeito de ondulação
-            toggle.classList.add('ripple-effect');
-            
-            // Animação do botão
-            toggle.style.transform = 'scale(0.95)';
-            setTimeout(() => {
-                toggle.style.transform = 'scale(1.05)';
-                setTimeout(() => {
-                    toggle.style.transform = 'scale(1)';
-                }, 150);
-            }, 100);
-            
-            if (body.classList.contains('dark-mode')) {
-                // Transição para modo claro
-                body.classList.remove('dark-mode');
-                toggle.innerHTML = '🌙 Modo Noturno';
-                toggle.className = 'px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm';
-                localStorage.setItem('darkMode', 'false');
-                
-                // Efeito de "despertar"
-                setTimeout(() => {
-                    body.style.background = 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)';
-                    setTimeout(() => {
-                        body.style.background = '';
-                    }, 500);
-                }, 100);
-            } else {
-                // Transição para modo noturno
-                body.classList.add('dark-mode');
-                toggle.innerHTML = '☀️ Modo Claro';
-                toggle.className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
-                localStorage.setItem('darkMode', 'true');
-                
-                // Efeito de "adormecer"
-                setTimeout(() => {
-                    body.style.background = 'linear-gradient(to bottom right, #1a202c, #2d3748)';
-                    setTimeout(() => {
-                        body.style.background = '';
-                    }, 500);
-                }, 100);
-            }
-            
-            // Remover classe de transição após a animação
-            setTimeout(() => {
-                body.classList.remove('dark-mode-transition');
-            }, 600);
-        }
+                <!-- Links Úteis -->
+                <div class="footer-item">
+                    <h4 class="text-lg font-semibold mb-4">🔗 Links Úteis</h4>
+                    <ul class="space-y-2 text-sm text-slate-300">
+                        <li><a href="#" class="hover:text-white transition-colors">📊 Dashboard</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">💰 Transações</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">🎯 Metas</a></li>
+                        <li><a href="#" class="hover:text-white transition-colors">📈 Relatórios</a></li>
+                    </ul>
+                </div>
 
-        // Toggle campos de parcelamento
-        document.getElementById('is_parcelamento').addEventListener('change', function() {
-            const parcelamentoFields = document.getElementById('parcelamento_fields');
-            if (this.checked) {
-                parcelamentoFields.classList.remove('hidden');
-            } else {
-                parcelamentoFields.classList.add('hidden');
-            }
-        });
-
-        // Carregar dados
-        async function carregarDados() {
-            const mes = document.getElementById('mesSelect').value;
-            const ano = document.getElementById('anoSelect').value;
+                <!-- Contato -->
+                <div class="footer-item">
+                    <h4 class="text-lg font-semibold mb-4">📞 Contato</h4>
+                    <ul class="space-y-2 text-sm text-slate-300">
+                        <li class="flex items-center gap-2">
+                            <span>📧</span>
+                            <span>contato@meubolso.com</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span>🌐</span>
+                            <span>www.meubolso.com</span>
+                        </li>
+                        <li class="flex items-center gap-2">
+                            <span>📱</span>
+                            <span>+55 (11) 99999-9999</span>
+                        </li>
+                    </ul>
+                </div>
+            </div>
             
-            const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
+            <!-- Seção de Copyright -->
+            <div class="border-t border-slate-700 pt-8 mt-8">
+                <div class="flex flex-col md:flex-row justify-between items-center">
+                    <p class="text-slate-400 text-sm">
+                        © 2025 Meu Bolso. Todos os direitos reservados.
+                    </p>
+                    <div class="flex gap-4 mt-4 md:mt-0">
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors text-sm">Política de Privacidade</a>
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors text-sm">Termos de Uso</a>
+                        <a href="#" class="text-slate-400 hover:text-white transition-colors text-sm">Suporte</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </footer>
+</body>
+</html>
+'''
+
+@app.route('/')
+@login_required
+def index():
+    return render_template_string(HTML_TEMPLATE)
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
             let resumo;
             try {
                 const res = await fetch(url);
