@@ -20,13 +20,13 @@ if (darkMode) {
 function toggleDarkMode() {
     const body = document.body;
     const toggle = document.getElementById('darkModeToggle');
-    
+
     // Adicionar classe de transição
     body.classList.add('dark-mode-transition');
-    
+
     // Efeito de ondulação
     toggle.classList.add('ripple-effect');
-    
+
     // Animação do botão
     toggle.style.transform = 'scale(0.95)';
     setTimeout(() => {
@@ -35,14 +35,14 @@ function toggleDarkMode() {
             toggle.style.transform = 'scale(1)';
         }, 150);
     }, 100);
-    
+
     if (body.classList.contains('dark-mode')) {
         // Transição para modo claro
         body.classList.remove('dark-mode');
         toggle.innerHTML = '🌙 Modo Noturno';
         toggle.className = 'px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm';
         localStorage.setItem('darkMode', 'false');
-        
+
         // Efeito de "despertar"
         setTimeout(() => {
             body.style.background = 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)';
@@ -56,7 +56,7 @@ function toggleDarkMode() {
         toggle.innerHTML = '☀️ Modo Claro';
         toggle.className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
         localStorage.setItem('darkMode', 'true');
-        
+
         // Efeito de "adormecer"
         setTimeout(() => {
             body.style.background = 'linear-gradient(to bottom right, #1a202c, #2d3748)';
@@ -65,7 +65,7 @@ function toggleDarkMode() {
             }, 500);
         }, 100);
     }
-    
+
     // Remover classe de transição após a animação
     setTimeout(() => {
         body.classList.remove('dark-mode-transition');
@@ -73,7 +73,7 @@ function toggleDarkMode() {
 }
 
 // Toggle campos de parcelamento
-document.getElementById('is_parcelamento').addEventListener('change', function() {
+document.getElementById('is_parcelamento').addEventListener('change', function () {
     const parcelamentoFields = document.getElementById('parcelamento_fields');
     if (this.checked) {
         parcelamentoFields.classList.remove('hidden');
@@ -86,7 +86,7 @@ document.getElementById('is_parcelamento').addEventListener('change', function()
 async function carregarDados() {
     const mes = document.getElementById('mesSelect').value;
     const ano = document.getElementById('anoSelect').value;
-    
+
     const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
     let resumo;
     try {
@@ -110,42 +110,42 @@ async function carregarDados() {
         console.log('Iniciando carregamento de dados...'); // Debug
         const mes = document.getElementById('mesSelect').value;
         const ano = document.getElementById('anoSelect').value;
-        
+
         const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
         console.log('URL do resumo:', url); // Debug
         const res = await fetch(url);
         console.log('Resposta do resumo:', res.status); // Debug
-        
+
         if (!res.ok) {
             throw new Error(`HTTP error! status: ${res.status}`);
         }
-        
+
         const resumo = await res.json();
         console.log('Resumo carregado:', resumo); // Debug
-    
-    // Atualizar cards
-    document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
-    document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
-    document.getElementById('totalEconomia').textContent = formatarMoeda(resumo.economia);
-    document.getElementById('saldoAtual').textContent = formatarMoeda(resumo.saldo);
 
-    // Atualizar gráficos
-    criarGraficoCategorias();
-    criarGraficoMensal();
-    
-    // Atualizar comparativo
-    carregarComparativo();
-    
-    // Atualizar metas
-    carregarMetas();
-    
-    // Atualizar dashboard de contas
-    atualizarDashboardContas(resumo.contas);
-    
-    // Carregar transações
-    await carregarTransacoes();
-    await carregarCategorias();
-    await carregarContas();
+        // Atualizar cards
+        document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
+        document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
+        document.getElementById('totalEconomia').textContent = formatarMoeda(resumo.economia);
+        document.getElementById('saldoAtual').textContent = formatarMoeda(resumo.saldo);
+
+        // Atualizar gráficos
+        criarGraficoCategorias();
+        criarGraficoMensal();
+
+        // Atualizar comparativo
+        carregarComparativo();
+
+        // Atualizar metas
+        carregarMetas();
+
+        // Atualizar dashboard de contas
+        atualizarDashboardContas(resumo.contas);
+
+        // Carregar transações
+        await carregarTransacoes();
+        await carregarCategorias();
+        await carregarContas();
     } catch (error) {
         console.error('Erro ao carregar dados:', error);
     }
@@ -154,12 +154,12 @@ async function carregarDados() {
 async function carregarTransacoes() {
     const mes = document.getElementById('mesSelect').value;
     const ano = document.getElementById('anoSelect').value;
-    
+
     let url = '/api/transacoes';
     if (mes && ano) {
         url += `?mes=${mes}&ano=${ano}`;
     }
-    
+
     let transacoes = [];
     try {
         const res = await fetch(url);
@@ -171,17 +171,17 @@ async function carregarTransacoes() {
         console.error('Erro ao carregar transações:', error);
         transacoes = [];
     }
-    
+
     const pendentes = transacoes.filter(t => !t.pago);
     const pagas = transacoes.filter(t => t.pago);
-    
+
     // Atualizar estatísticas
     document.getElementById('totalTransacoes').textContent = transacoes.length;
     document.getElementById('totalPendentes').textContent = pendentes.length;
     document.getElementById('totalPagas').textContent = pagas.length;
     document.getElementById('badgePendentes').textContent = pendentes.length;
     document.getElementById('badgePagas').textContent = pagas.length;
-    
+
     renderizarTransacoes(pendentes, 'listaPendentes');
     renderizarTransacoes(pagas, 'listaPagas');
 }
@@ -198,17 +198,17 @@ async function carregarCategorias() {
         console.error('Erro ao carregar categorias:', error);
         categorias = [];
     }
-    
+
     // Atualizar estatística
     document.getElementById('totalCategorias').textContent = categorias.length;
-    
+
     // Atualizar select
     const select = document.getElementById('categoria');
     select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
-    
+
     // Atualizar lista visual de categorias
     const listaCat = document.getElementById('listaCategorias');
-    listaCat.innerHTML = categorias.map(cat => 
+    listaCat.innerHTML = categorias.map(cat =>
         `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
     ).join('');
 }
@@ -218,17 +218,17 @@ async function carregarContas() {
         console.log('Iniciando carregamento de contas...'); // Debug
         const res = await fetch('/api/contas');
         console.log('Resposta da API contas:', res.status, res.statusText); // Debug
-        
+
         if (!res.ok) {
             const errorText = await res.text();
             console.error('Erro na API contas:', res.status, res.statusText);
             console.error('Detalhes do erro:', errorText);
             throw new Error(`HTTP error! status: ${res.status}`);
         }
-        
+
         const contas = await res.json();
         console.log('Contas carregadas:', contas); // Debug
-        
+
         // Atualizar select de contas principal
         const select = document.getElementById('conta');
         if (select) {
@@ -242,7 +242,7 @@ async function carregarContas() {
         } else {
             console.error('Elemento select com id "conta" não encontrado'); // Debug
         }
-        
+
         // Atualizar select de contas do modal de edição
         const selectEdit = document.getElementById('editConta');
         if (selectEdit) {
@@ -252,7 +252,7 @@ async function carregarContas() {
                 selectEdit.innerHTML = '<option value="">Nenhuma conta disponível</option>';
             }
         }
-        
+
         // Atualizar lista de contas no modal
         const listaContainer = document.getElementById('listaContas');
         if (listaContainer) {
@@ -296,18 +296,18 @@ function atualizarDashboardContas(contas) {
         console.error('Container dashboardContas não encontrado');
         return;
     }
-    
+
     if (!contas || contas.length === 0) {
         container.innerHTML = '<p class="text-gray-500 col-span-full text-center">Nenhuma conta encontrada</p>';
         return;
     }
-    
+
     // Separar por tipo
     const correntes = contas.filter(c => c.tipo_conta === 'corrente');
     const cartoes = contas.filter(c => c.tipo_conta === 'cartao');
-    
+
     let html = '';
-    
+
     // Contas Correntes
     if (correntes.length > 0) {
         html += '<div class="col-span-full"><h4 class="text-sm font-bold text-slate-600 mb-2">💵 Contas Correntes</h4></div>';
@@ -325,7 +325,7 @@ function atualizarDashboardContas(contas) {
             `;
         });
     }
-    
+
     // Cartões de Crédito
     if (cartoes.length > 0) {
         html += '<div class="col-span-full mt-4"><h4 class="text-sm font-bold text-slate-600 mb-2">💳 Cartões de Crédito</h4></div>';
@@ -337,7 +337,7 @@ function atualizarDashboardContas(contas) {
                     const usado = data.conta.limite_usado;
                     const disponivel = data.conta.limite_disponivel;
                     const percentual = (usado / conta.limite_total) * 100;
-                    
+
                     const cardHtml = `
                         <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
                             <div class="flex items-center justify-between mb-2">
@@ -366,7 +366,7 @@ function atualizarDashboardContas(contas) {
                             </button>
                         </div>
                     `;
-                    
+
                     // Adicionar card do cartão
                     const tempDiv = document.createElement('div');
                     tempDiv.innerHTML = cardHtml;
@@ -374,7 +374,7 @@ function atualizarDashboardContas(contas) {
                 });
         });
     }
-    
+
     container.innerHTML = html;
 }
 
@@ -387,10 +387,10 @@ function abrirModalContas() {
 async function verFatura(cartaoId) {
     const mes = new Date().getMonth() + 1;
     const ano = new Date().getFullYear();
-    
+
     const res = await fetch(`/api/contas/${cartaoId}/fatura?mes=${mes}&ano=${ano}`);
     const data = await res.json();
-    
+
     // Criar modal de fatura
     const transacoesHtml = data.fatura.transacoes.map(t => `
         <div class="flex justify-between py-2 border-b">
@@ -398,7 +398,7 @@ async function verFatura(cartaoId) {
             <span class="font-bold">${formatarMoeda(t.valor)}</span>
         </div>
     `).join('');
-    
+
     const modalHtml = `
         <div class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="fecharModalFatura()">
             <div class="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
@@ -444,7 +444,7 @@ async function verFatura(cartaoId) {
             </div>
         </div>
     `;
-    
+
     // Adicionar modal ao body
     const modalDiv = document.createElement('div');
     modalDiv.id = 'modalFatura';
@@ -464,37 +464,37 @@ async function pagarFatura(cartaoId, mes, ano, valor) {
     const res = await fetch('/api/contas');
     const contas = await res.json();
     const correntes = contas.filter(c => c.tipo_conta === 'corrente');
-    
+
     if (correntes.length === 0) {
         alert('❌ Você não tem contas correntes para pagar a fatura!');
         return;
     }
-    
+
     // Criar select de contas
-    const contasHtml = correntes.map(c => 
+    const contasHtml = correntes.map(c =>
         `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
     ).join('');
-    
-    const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i+1}. ${c.nome}`).join('\n')}`);
-    
+
+    const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i + 1}. ${c.nome}`).join('\n')}`);
+
     if (!contaSelecionada) return;
-    
+
     const contaId = correntes[parseInt(contaSelecionada) - 1]?.id;
-    
+
     if (!contaId) {
         alert('❌ Conta inválida');
         return;
     }
-    
+
     if (confirm(`Pagar fatura de ${formatarMoeda(valor)}?`)) {
         const resPagar = await fetch(`/api/contas/${cartaoId}/pagar-fatura`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ conta_origem_id: contaId, mes, ano })
         });
-        
+
         const result = await resPagar.json();
-        
+
         if (result.success) {
             alert(`✅ ${result.message}`);
             fecharModalFatura();
@@ -511,12 +511,12 @@ function fecharModalContas() {
 
 async function carregarFormularioContas() {
     try {
-    const res = await fetch('/api/contas');
-    const contas = await res.json();
-    
-    const container = document.getElementById('formularioContas');
-    if (container) {
-        container.innerHTML = contas.map(conta => `
+        const res = await fetch('/api/contas');
+        const contas = await res.json();
+
+        const container = document.getElementById('formularioContas');
+        if (container) {
+            container.innerHTML = contas.map(conta => `
             <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
                 <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
                 <div class="flex-1">
@@ -526,48 +526,48 @@ async function carregarFormularioContas() {
                 </div>
             </div>
         `).join('');
-    } else {
-        console.warn('Elemento formularioContas não encontrado');
+        } else {
+            console.warn('Elemento formularioContas não encontrado');
+        }
+    } catch (error) {
+        console.error('Erro ao carregar formulário de contas:', error);
     }
-} catch (error) {
-    console.error('Erro ao carregar formulário de contas:', error);
-}
 
-async function salvarSaldosContas() {
-    const res = await fetch('/api/contas');
-    const contas = await res.json();
-    
-    const alteracoes = contas.map(conta => {
-        const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
-        return {
-            id: conta.id,
-            saldo_atual: novoSaldo
-        };
-    });
+    async function salvarSaldosContas() {
+        const res = await fetch('/api/contas');
+        const contas = await res.json();
 
-    const response = await fetch('/api/contas/saldos', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alteracoes })
-    });
+        const alteracoes = contas.map(conta => {
+            const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
+            return {
+                id: conta.id,
+                saldo_atual: novoSaldo
+            };
+        });
 
-    if (response.ok) {
-        fecharModalContas();
-        carregarDados();
-    } else {
-        alert('Erro ao salvar saldos!');
+        const response = await fetch('/api/contas/saldos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ alteracoes })
+        });
+
+        if (response.ok) {
+            fecharModalContas();
+            carregarDados();
+        } else {
+            alert('Erro ao salvar saldos!');
+        }
     }
-}
 
-function renderizarTransacoes(transacoes, containerId) {
-    const container = document.getElementById(containerId);
-    
-    if (transacoes.length === 0) {
-        container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
-        return;
-    }
-    
-    container.innerHTML = transacoes.map(t => `
+    function renderizarTransacoes(transacoes, containerId) {
+        const container = document.getElementById(containerId);
+
+        if (transacoes.length === 0) {
+            container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
+            return;
+        }
+
+        container.innerHTML = transacoes.map(t => `
         <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'} fade-in hover:shadow-md transition-shadow">
             <div class="flex-1">
                 <div class="flex items-center gap-2 mb-1">
@@ -594,353 +594,353 @@ function renderizarTransacoes(transacoes, containerId) {
             </div>
         </div>
     `).join('');
-}
+    }
 
-async function togglePago(id) {
-    await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
-    carregarDados();
-    atualizarResumo();
-}
-
-async function deletarTransacao(id) {
-    if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
-        await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
+    async function togglePago(id) {
+        await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
         carregarDados();
         atualizarResumo();
     }
-}
 
-async function editarTransacao(id) {
-    // Buscar dados da transação
-    const mes = document.getElementById('mesSelect').value;
-    const ano = document.getElementById('anoSelect').value;
-    const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
-
-    const res = await fetch(url);
-    const data = await res.json(); // data é um array de transações
-    const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
-    
-    if (!transacao) {
-        alert('Transação não encontrada!');
-        return;
-    }
-    
-    // Preencher modal
-    document.getElementById('editTransacaoId').value = transacao.id;
-    document.getElementById('editTipo').value = transacao.tipo;
-    document.getElementById('editDescricao').value = transacao.descricao;
-    document.getElementById('editValor').value = transacao.valor;
-    document.getElementById('editCategoria').value = transacao.categoria;
-    document.getElementById('editConta').value = transacao.conta_id;
-    document.getElementById('editMes').value = transacao.mes;
-    document.getElementById('editAno').value = transacao.ano;
-    document.getElementById('editPago').checked = transacao.pago;
-    
-    // Abrir modal
-    document.getElementById('modalEditarTransacao').classList.remove('hidden');
-}
-
-function fecharModalEditar() {
-    document.getElementById('modalEditarTransacao').classList.add('hidden');
-}
-
-async function salvarEdicaoTransacao() {
-    const id = document.getElementById('editTransacaoId').value;
-    const dados = {
-        descricao: document.getElementById('editDescricao').value,
-        valor: parseFloat(document.getElementById('editValor').value),
-        categoria: document.getElementById('editCategoria').value,
-        conta_id: parseInt(document.getElementById('editConta').value),
-        mes: parseInt(document.getElementById('editMes').value),
-        ano: parseInt(document.getElementById('editAno').value),
-        pago: document.getElementById('editPago').checked
-    };
-    
-    // Validações
-    if (!dados.descricao || !dados.categoria) {
-        alert('Preencha todos os campos obrigatórios!');
-        return;
-    }
-    
-    if (dados.valor <= 0) {
-        alert('Valor deve ser maior que zero!');
-        return;
-    }
-    
-    try {
-        const res = await fetch(`/api/transacoes/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dados)
-        });
-        
-        const result = await res.json();
-        
-        if (result.success) {
-            fecharModalEditar();
+    async function deletarTransacao(id) {
+        if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
+            await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
             carregarDados();
             atualizarResumo();
-            alert('✅ Transação atualizada com sucesso!');
-        } else {
-            alert('❌ Erro: ' + result.error);
         }
-    } catch (error) {
-        alert('❌ Erro ao atualizar transação!');
     }
-}
 
-async function adicionarCategoria() {
-    const nome = document.getElementById('novaCategoria').value.trim();
-    if (!nome) {
-        alert('Digite o nome da categoria!');
-        return;
+    async function editarTransacao(id) {
+        // Buscar dados da transação
+        const mes = document.getElementById('mesSelect').value;
+        const ano = document.getElementById('anoSelect').value;
+        const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
+
+        const res = await fetch(url);
+        const data = await res.json(); // data é um array de transações
+        const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
+
+        if (!transacao) {
+            alert('Transação não encontrada!');
+            return;
+        }
+
+        // Preencher modal
+        document.getElementById('editTransacaoId').value = transacao.id;
+        document.getElementById('editTipo').value = transacao.tipo;
+        document.getElementById('editDescricao').value = transacao.descricao;
+        document.getElementById('editValor').value = transacao.valor;
+        document.getElementById('editCategoria').value = transacao.categoria;
+        document.getElementById('editConta').value = transacao.conta_id;
+        document.getElementById('editMes').value = transacao.mes;
+        document.getElementById('editAno').value = transacao.ano;
+        document.getElementById('editPago').checked = transacao.pago;
+
+        // Abrir modal
+        document.getElementById('modalEditarTransacao').classList.remove('hidden');
     }
-    
-    const res = await fetch('/api/categorias', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ nome })
-    });
-    
-    if (res.ok) {
-        document.getElementById('novaCategoria').value = '';
+
+    function fecharModalEditar() {
+        document.getElementById('modalEditarTransacao').classList.add('hidden');
+    }
+
+    async function salvarEdicaoTransacao() {
+        const id = document.getElementById('editTransacaoId').value;
+        const dados = {
+            descricao: document.getElementById('editDescricao').value,
+            valor: parseFloat(document.getElementById('editValor').value),
+            categoria: document.getElementById('editCategoria').value,
+            conta_id: parseInt(document.getElementById('editConta').value),
+            mes: parseInt(document.getElementById('editMes').value),
+            ano: parseInt(document.getElementById('editAno').value),
+            pago: document.getElementById('editPago').checked
+        };
+
+        // Validações
+        if (!dados.descricao || !dados.categoria) {
+            alert('Preencha todos os campos obrigatórios!');
+            return;
+        }
+
+        if (dados.valor <= 0) {
+            alert('Valor deve ser maior que zero!');
+            return;
+        }
+
+        try {
+            const res = await fetch(`/api/transacoes/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dados)
+            });
+
+            const result = await res.json();
+
+            if (result.success) {
+                fecharModalEditar();
+                carregarDados();
+                atualizarResumo();
+                alert('✅ Transação atualizada com sucesso!');
+            } else {
+                alert('❌ Erro: ' + result.error);
+            }
+        } catch (error) {
+            alert('❌ Erro ao atualizar transação!');
+        }
+    }
+
+    async function adicionarCategoria() {
+        const nome = document.getElementById('novaCategoria').value.trim();
+        if (!nome) {
+            alert('Digite o nome da categoria!');
+            return;
+        }
+
+        const res = await fetch('/api/categorias', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome })
+        });
+
+        if (res.ok) {
+            document.getElementById('novaCategoria').value = '';
+            carregarDados();
+            atualizarResumo();
+        } else {
+            alert('Erro ao adicionar categoria. Ela já existe?');
+        }
+    }
+
+    function limparFiltros() {
+        document.getElementById('mesSelect').value = '';
+        document.getElementById('anoSelect').value = '2025';
         carregarDados();
-        atualizarResumo();
-    } else {
-        alert('Erro ao adicionar categoria. Ela já existe?');
     }
-}
 
-function limparFiltros() {
-    document.getElementById('mesSelect').value = '';
-    document.getElementById('anoSelect').value = '2025';
-    carregarDados();
-}
-
-function formatarMoeda(valor) {
-    return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-}
-
-async function logout() {
-    if (confirm('Tem certeza que deseja sair?')) {
-        await fetch('/logout', { method: 'POST' });
-        window.location.href = '/login';
+    function formatarMoeda(valor) {
+        return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
     }
-}
 
-// Funções do modal de senha
-function abrirModalSenha() {
-    document.getElementById('modalSenha').classList.remove('hidden');
-    document.getElementById('formSenha').reset();
-    document.getElementById('erroSenha').classList.add('hidden');
-    document.getElementById('sucessoSenha').classList.add('hidden');
-}
-
-function fecharModalSenha() {
-    document.getElementById('modalSenha').classList.add('hidden');
-}
-
-function selecionarCor(cor) {
-    document.getElementById('corConta').value = cor;
-    // Remover seleção anterior
-    document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
-        btn.classList.remove('ring-4', 'ring-offset-2');
-    });
-    // Adicionar seleção atual
-    event.target.classList.add('ring-4', 'ring-offset-2');
-}
-
-// Toggle entre campos de conta corrente e cartão
-function toggleTipoConta() {
-    const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-    const camposCorrente = document.getElementById('camposCorrente');
-    const camposCartao = document.getElementById('camposCartao');
-    
-    if (tipoSelecionado === 'corrente') {
-        camposCorrente.classList.remove('hidden');
-        camposCartao.classList.add('hidden');
-    } else {
-        camposCorrente.classList.add('hidden');
-        camposCartao.classList.remove('hidden');
+    async function logout() {
+        if (confirm('Tem certeza que deseja sair?')) {
+            await fetch('/logout', { method: 'POST' });
+            window.location.href = '/login';
+        }
     }
-}
 
-async function criarConta() {
-    const nome = document.getElementById('nomeConta').value.trim();
-    const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-    const cor = document.getElementById('corConta').value;
-    
-    let dados = { nome, tipo_conta: tipoSelecionado, cor };
-    
-    if (tipoSelecionado === 'corrente') {
-        const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-        dados.saldo_atual = parseFloat(saldoStr) || 0;
-    } else {
-        const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
-        dados.limite_total = parseFloat(limiteStr) || 0;
-        dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
-        dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
-        
-        if (dados.limite_total <= 0) {
-            document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
+    // Funções do modal de senha
+    function abrirModalSenha() {
+        document.getElementById('modalSenha').classList.remove('hidden');
+        document.getElementById('formSenha').reset();
+        document.getElementById('erroSenha').classList.add('hidden');
+        document.getElementById('sucessoSenha').classList.add('hidden');
+    }
+
+    function fecharModalSenha() {
+        document.getElementById('modalSenha').classList.add('hidden');
+    }
+
+    function selecionarCor(cor) {
+        document.getElementById('corConta').value = cor;
+        // Remover seleção anterior
+        document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
+            btn.classList.remove('ring-4', 'ring-offset-2');
+        });
+        // Adicionar seleção atual
+        event.target.classList.add('ring-4', 'ring-offset-2');
+    }
+
+    // Toggle entre campos de conta corrente e cartão
+    function toggleTipoConta() {
+        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+        const camposCorrente = document.getElementById('camposCorrente');
+        const camposCartao = document.getElementById('camposCartao');
+
+        if (tipoSelecionado === 'corrente') {
+            camposCorrente.classList.remove('hidden');
+            camposCartao.classList.add('hidden');
+        } else {
+            camposCorrente.classList.add('hidden');
+            camposCartao.classList.remove('hidden');
+        }
+    }
+
+    async function criarConta() {
+        const nome = document.getElementById('nomeConta').value.trim();
+        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+        const cor = document.getElementById('corConta').value;
+
+        let dados = { nome, tipo_conta: tipoSelecionado, cor };
+
+        if (tipoSelecionado === 'corrente') {
+            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+            dados.saldo_atual = parseFloat(saldoStr) || 0;
+        } else {
+            const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
+            dados.limite_total = parseFloat(limiteStr) || 0;
+            dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
+            dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
+
+            if (dados.limite_total <= 0) {
+                document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
+                document.getElementById('erroConta').classList.remove('hidden');
+                return;
+            }
+        }
+
+        if (!nome) {
+            document.getElementById('erroConta').textContent = 'Nome é obrigatório';
             document.getElementById('erroConta').classList.remove('hidden');
             return;
         }
-    }
-    
-    if (!nome) {
-        document.getElementById('erroConta').textContent = 'Nome é obrigatório';
-        document.getElementById('erroConta').classList.remove('hidden');
-        return;
-    }
-    
-    try {
-        console.log('Enviando dados:', dados);
-        
-        const response = await fetch('/api/contas', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dados)
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            document.getElementById('sucessoConta').textContent = result.message;
-            document.getElementById('sucessoConta').classList.remove('hidden');
-            document.getElementById('formConta').reset();
-            toggleTipoConta(); // Reset visual
-        carregarContas();
-        carregarDados();
-        atualizarResumo();
-            setTimeout(() => {
-                document.getElementById('sucessoConta').classList.add('hidden');
-            }, 3000);
-        } else {
-            document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
+
+        try {
+            console.log('Enviando dados:', dados);
+
+            const response = await fetch('/api/contas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(dados)
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                document.getElementById('sucessoConta').textContent = result.message;
+                document.getElementById('sucessoConta').classList.remove('hidden');
+                document.getElementById('formConta').reset();
+                toggleTipoConta(); // Reset visual
+                carregarContas();
+                carregarDados();
+                atualizarResumo();
+                setTimeout(() => {
+                    document.getElementById('sucessoConta').classList.add('hidden');
+                }, 3000);
+            } else {
+                document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
+                document.getElementById('erroConta').classList.remove('hidden');
+            }
+        } catch (error) {
+            console.error('Erro na requisição:', error);
+            document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
             document.getElementById('erroConta').classList.remove('hidden');
         }
-    } catch (error) {
-        console.error('Erro na requisição:', error);
-        document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
-        document.getElementById('erroConta').classList.remove('hidden');
     }
-}
 
-async function editarConta(id) {
-    console.log('Editar conta:', id);
-    
-    // Buscar dados da conta
-    try {
-        const response = await fetch('/api/contas');
-        const contas = await response.json();
-        const conta = contas.find(c => c.id === id);
-        
-        if (conta) {
-            // Preencher formulário com dados da conta
-            document.getElementById('nomeConta').value = conta.nome;
-            document.getElementById('saldoInicial').value = conta.saldo_atual;
-            document.getElementById('corConta').value = conta.cor;
-            
-            // Remover event listener anterior e adicionar novo
-            const form = document.getElementById('formConta');
-            const newForm = form.cloneNode(true);
-            form.parentNode.replaceChild(newForm, form);
-            
-            // Adicionar event listener para atualização
-            newForm.addEventListener('submit', async (e) => {
-                e.preventDefault();
-                await atualizarConta(id);
-            });
-            
-            // Atualizar botão
-            const btnCriar = newForm.querySelector('button[type="submit"]');
-            btnCriar.textContent = 'Atualizar Conta';
-            
-            // Scroll para o formulário
-            document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
-        }
-    } catch (error) {
-        console.error('Erro ao buscar dados da conta:', error);
-    }
-}
+    async function editarConta(id) {
+        console.log('Editar conta:', id);
 
-async function atualizarConta(id) {
-    const nome = document.getElementById('nomeConta').value.trim();
-    const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-    const saldo = parseFloat(saldoStr) || 0;
-    const cor = document.getElementById('corConta').value;
-    
-    try {
-        const response = await fetch(`/api/contas/${id}`, {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nome, saldo_atual: saldo, cor })
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            // Resetar formulário e voltar ao modo de criação
-            resetarFormularioContas();
-            
-            // Recarregar contas
-            carregarContas(); // Atualizar lista no modal
-            carregarDados(); // Atualizar resumo e dropdown de transações
-            atualizarResumo();
-        } else {
-            alert('Erro ao atualizar conta: ' + result.error);
-        }
-    } catch (error) {
-        console.error('Erro ao atualizar conta:', error);
-        alert('Erro ao atualizar conta');
-    }
-}
-
-function resetarFormularioContas() {
-    // Resetar formulário
-    document.getElementById('formConta').reset();
-    
-    // Restaurar event listener original
-    const form = document.getElementById('formConta');
-    const newForm = form.cloneNode(true);
-    form.parentNode.replaceChild(newForm, form);
-    
-    // Adicionar event listener para criação
-    newForm.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        await criarConta();
-    });
-    
-    // Restaurar botão
-    const btnCriar = newForm.querySelector('button[type="submit"]');
-    btnCriar.textContent = 'Adicionar Conta';
-    
-    // Limpar mensagens de erro/sucesso
-    document.getElementById('erroConta').classList.add('hidden');
-    document.getElementById('sucessoConta').classList.add('hidden');
-}
-
-async function deletarConta(id) {
-    if (confirm('Tem certeza que deseja deletar esta conta?')) {
+        // Buscar dados da conta
         try {
-            await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-            carregarContas(); // Atualizar lista no modal
-            carregarDados(); // Atualizar resumo e dropdown de transações
-            atualizarResumo();
+            const response = await fetch('/api/contas');
+            const contas = await response.json();
+            const conta = contas.find(c => c.id === id);
+
+            if (conta) {
+                // Preencher formulário com dados da conta
+                document.getElementById('nomeConta').value = conta.nome;
+                document.getElementById('saldoInicial').value = conta.saldo_atual;
+                document.getElementById('corConta').value = conta.cor;
+
+                // Remover event listener anterior e adicionar novo
+                const form = document.getElementById('formConta');
+                const newForm = form.cloneNode(true);
+                form.parentNode.replaceChild(newForm, form);
+
+                // Adicionar event listener para atualização
+                newForm.addEventListener('submit', async (e) => {
+                    e.preventDefault();
+                    await atualizarConta(id);
+                });
+
+                // Atualizar botão
+                const btnCriar = newForm.querySelector('button[type="submit"]');
+                btnCriar.textContent = 'Atualizar Conta';
+
+                // Scroll para o formulário
+                document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
+            }
         } catch (error) {
-            alert('Erro ao deletar conta');
+            console.error('Erro ao buscar dados da conta:', error);
         }
     }
-}
 
-async function carregarUsuarios() {
-    try {
-        const response = await fetch('/api/usuarios');
-        const usuarios = await response.json();
-        
-        const container = document.getElementById('listaUsuarios');
-        container.innerHTML = usuarios.map(user => `
+    async function atualizarConta(id) {
+        const nome = document.getElementById('nomeConta').value.trim();
+        const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+        const saldo = parseFloat(saldoStr) || 0;
+        const cor = document.getElementById('corConta').value;
+
+        try {
+            const response = await fetch(`/api/contas/${id}`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ nome, saldo_atual: saldo, cor })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                // Resetar formulário e voltar ao modo de criação
+                resetarFormularioContas();
+
+                // Recarregar contas
+                carregarContas(); // Atualizar lista no modal
+                carregarDados(); // Atualizar resumo e dropdown de transações
+                atualizarResumo();
+            } else {
+                alert('Erro ao atualizar conta: ' + result.error);
+            }
+        } catch (error) {
+            console.error('Erro ao atualizar conta:', error);
+            alert('Erro ao atualizar conta');
+        }
+    }
+
+    function resetarFormularioContas() {
+        // Resetar formulário
+        document.getElementById('formConta').reset();
+
+        // Restaurar event listener original
+        const form = document.getElementById('formConta');
+        const newForm = form.cloneNode(true);
+        form.parentNode.replaceChild(newForm, form);
+
+        // Adicionar event listener para criação
+        newForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await criarConta();
+        });
+
+        // Restaurar botão
+        const btnCriar = newForm.querySelector('button[type="submit"]');
+        btnCriar.textContent = 'Adicionar Conta';
+
+        // Limpar mensagens de erro/sucesso
+        document.getElementById('erroConta').classList.add('hidden');
+        document.getElementById('sucessoConta').classList.add('hidden');
+    }
+
+    async function deletarConta(id) {
+        if (confirm('Tem certeza que deseja deletar esta conta?')) {
+            try {
+                await fetch(`/api/contas/${id}`, { method: 'DELETE' });
+                carregarContas(); // Atualizar lista no modal
+                carregarDados(); // Atualizar resumo e dropdown de transações
+                atualizarResumo();
+            } catch (error) {
+                alert('Erro ao deletar conta');
+            }
+        }
+    }
+
+    async function carregarUsuarios() {
+        try {
+            const response = await fetch('/api/usuarios');
+            const usuarios = await response.json();
+
+            const container = document.getElementById('listaUsuarios');
+            container.innerHTML = usuarios.map(user => `
             <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <div>
                     <span class="font-semibold text-slate-800">${user.username}</span>
@@ -956,265 +956,265 @@ async function carregarUsuarios() {
                 </div>
             </div>
         `).join('');
-    } catch (error) {
-        console.error('Erro ao carregar usuários:', error);
+        } catch (error) {
+            console.error('Erro ao carregar usuários:', error);
+        }
     }
-}
 
-async function criarUsuario() {
-    const username = document.getElementById('novoUsername').value.trim();
-    const senha = document.getElementById('novaSenhaUsuario').value;
-    
-    if (!username || !senha) {
-        document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
-        document.getElementById('erroUsuario').classList.remove('hidden');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/api/usuarios', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, senha })
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
-            document.getElementById('sucessoUsuario').classList.remove('hidden');
-            document.getElementById('formUsuario').reset();
-            carregarUsuarios();
-        } else {
-            document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
+    async function criarUsuario() {
+        const username = document.getElementById('novoUsername').value.trim();
+        const senha = document.getElementById('novaSenhaUsuario').value;
+
+        if (!username || !senha) {
+            document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
+            document.getElementById('erroUsuario').classList.remove('hidden');
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/usuarios', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, senha })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
+                document.getElementById('sucessoUsuario').classList.remove('hidden');
+                document.getElementById('formUsuario').reset();
+                carregarUsuarios();
+            } else {
+                document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
+                document.getElementById('erroUsuario').classList.remove('hidden');
+            }
+        } catch (error) {
+            document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
             document.getElementById('erroUsuario').classList.remove('hidden');
         }
-    } catch (error) {
-        document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
-        document.getElementById('erroUsuario').classList.remove('hidden');
     }
-}
 
-async function toggleUsuario(id) {
-    try {
-        await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
-        carregarUsuarios();
-    } catch (error) {
-        alert('Erro ao alterar status do usuário');
-    }
-}
-
-async function deletarUsuario(id) {
-    if (confirm('Tem certeza que deseja deletar este usuário?')) {
+    async function toggleUsuario(id) {
         try {
-            await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+            await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
             carregarUsuarios();
         } catch (error) {
-            alert('Erro ao deletar usuário');
+            alert('Erro ao alterar status do usuário');
         }
     }
-}
 
-async function alterarSenha() {
-    const senhaAtual = document.getElementById('senhaAtual').value;
-    const novaSenha = document.getElementById('novaSenha').value;
-    const confirmarSenha = document.getElementById('confirmarSenha').value;
-    
-    // Limpar mensagens anteriores
-    document.getElementById('erroSenha').classList.add('hidden');
-    document.getElementById('sucessoSenha').classList.add('hidden');
-    
-    if (!senhaAtual || !novaSenha || !confirmarSenha) {
-        document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
-        document.getElementById('erroSenha').classList.remove('hidden');
-        return;
+    async function deletarUsuario(id) {
+        if (confirm('Tem certeza que deseja deletar este usuário?')) {
+            try {
+                await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
+                carregarUsuarios();
+            } catch (error) {
+                alert('Erro ao deletar usuário');
+            }
+        }
     }
-    
-    if (novaSenha !== confirmarSenha) {
-        document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
-        document.getElementById('erroSenha').classList.remove('hidden');
-        return;
-    }
-    
-    if (novaSenha.length < 6) {
-        document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
-        document.getElementById('erroSenha').classList.remove('hidden');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/api/change-password', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                senha_atual: senhaAtual,
-                nova_senha: novaSenha,
-                confirmar_senha: confirmarSenha
-            })
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            document.getElementById('sucessoSenha').textContent = result.message;
-            document.getElementById('sucessoSenha').classList.remove('hidden');
-            document.getElementById('formSenha').reset();
-            setTimeout(() => {
-                fecharModalSenha();
-            }, 2000);
-        } else {
-            document.getElementById('erroSenha').textContent = result.error;
+
+    async function alterarSenha() {
+        const senhaAtual = document.getElementById('senhaAtual').value;
+        const novaSenha = document.getElementById('novaSenha').value;
+        const confirmarSenha = document.getElementById('confirmarSenha').value;
+
+        // Limpar mensagens anteriores
+        document.getElementById('erroSenha').classList.add('hidden');
+        document.getElementById('sucessoSenha').classList.add('hidden');
+
+        if (!senhaAtual || !novaSenha || !confirmarSenha) {
+            document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
+            document.getElementById('erroSenha').classList.remove('hidden');
+            return;
+        }
+
+        if (novaSenha !== confirmarSenha) {
+            document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
+            document.getElementById('erroSenha').classList.remove('hidden');
+            return;
+        }
+
+        if (novaSenha.length < 6) {
+            document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
+            document.getElementById('erroSenha').classList.remove('hidden');
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/change-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    senha_atual: senhaAtual,
+                    nova_senha: novaSenha,
+                    confirmar_senha: confirmarSenha
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                document.getElementById('sucessoSenha').textContent = result.message;
+                document.getElementById('sucessoSenha').classList.remove('hidden');
+                document.getElementById('formSenha').reset();
+                setTimeout(() => {
+                    fecharModalSenha();
+                }, 2000);
+            } else {
+                document.getElementById('erroSenha').textContent = result.error;
+                document.getElementById('erroSenha').classList.remove('hidden');
+            }
+        } catch (error) {
+            document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
             document.getElementById('erroSenha').classList.remove('hidden');
         }
-    } catch (error) {
-        document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
-        document.getElementById('erroSenha').classList.remove('hidden');
     }
-}
 
-// Submeter formulário
-document.getElementById('formTransacao').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    
-    const isParcelamento = document.getElementById('is_parcelamento').checked;
-    const dados = {
-        tipo: document.getElementById('tipo').value,
-        descricao: document.getElementById('descricao').value.trim(),
-        valor: parseFloat(document.getElementById('valor').value),
-        categoria: document.getElementById('categoria').value,
-        conta_id: parseInt(document.getElementById('conta').value),
-        pago: document.getElementById('pago').checked,
-        mes: parseInt(document.getElementById('mesTransacao').value),
-        ano: parseInt(document.getElementById('anoTransacao').value),
-        is_parcelamento: isParcelamento,
-        total_parcelas: isParcelamento ? parseInt(document.getElementById('total_parcelas').value) : 1,
-        valor_total: isParcelamento ? parseFloat(document.getElementById('valor_total').value) : parseFloat(document.getElementById('valor').value)
-    };
-    
-    const res = await fetch('/api/transacoes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(dados)
-    });
-    
-    if (res.ok) {
-        // Limpar formulário
-        document.getElementById('formTransacao').reset();
-        document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
-        document.getElementById('anoTransacao').value = hoje.getFullYear();
-        document.getElementById('parcelamento_fields').classList.add('hidden');
-        carregarDados();
-        atualizarResumo();
-    } else {
-        alert('Erro ao adicionar transação!');
-    }
-});
-
-// Event listener para formulário de contas
-document.getElementById('formConta').addEventListener('submit', async (e) => {
-    try {
+    // Submeter formulário
+    document.getElementById('formTransacao').addEventListener('submit', async (e) => {
         e.preventDefault();
-        await criarConta();
-    } catch (error) {
-        console.error('Erro no formulário de contas:', error);
+
+        const isParcelamento = document.getElementById('is_parcelamento').checked;
+        const dados = {
+            tipo: document.getElementById('tipo').value,
+            descricao: document.getElementById('descricao').value.trim(),
+            valor: parseFloat(document.getElementById('valor').value),
+            categoria: document.getElementById('categoria').value,
+            conta_id: parseInt(document.getElementById('conta').value),
+            pago: document.getElementById('pago').checked,
+            mes: parseInt(document.getElementById('mesTransacao').value),
+            ano: parseInt(document.getElementById('anoTransacao').value),
+            is_parcelamento: isParcelamento,
+            total_parcelas: isParcelamento ? parseInt(document.getElementById('total_parcelas').value) : 1,
+            valor_total: isParcelamento ? parseFloat(document.getElementById('valor_total').value) : parseFloat(document.getElementById('valor').value)
+        };
+
+        const res = await fetch('/api/transacoes', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
+
+        if (res.ok) {
+            // Limpar formulário
+            document.getElementById('formTransacao').reset();
+            document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
+            document.getElementById('anoTransacao').value = hoje.getFullYear();
+            document.getElementById('parcelamento_fields').classList.add('hidden');
+            carregarDados();
+            atualizarResumo();
+        } else {
+            alert('Erro ao adicionar transação!');
+        }
+    });
+
+    // Event listener para formulário de contas
+    document.getElementById('formConta').addEventListener('submit', async (e) => {
+        try {
+            e.preventDefault();
+            await criarConta();
+        } catch (error) {
+            console.error('Erro no formulário de contas:', error);
+        }
+    });
+
+    // Variáveis globais para gráficos
+    let chartCategorias = null;
+    let chartMensal = null;
+    let chartTypeCategoria = 'pie';
+    let chartTypeMensal = 'bar';
+
+    // Função para alternar tipo de gráfico
+    function toggleChartType(tipo) {
+        if (tipo === 'categoria') {
+            chartTypeCategoria = chartTypeCategoria === 'pie' ? 'doughnut' : 'pie';
+            criarGraficoCategorias();
+        } else if (tipo === 'mensal') {
+            chartTypeMensal = chartTypeMensal === 'bar' ? 'line' : 'bar';
+            criarGraficoMensal();
+        }
     }
-});
 
-// Variáveis globais para gráficos
-let chartCategorias = null;
-let chartMensal = null;
-let chartTypeCategoria = 'pie';
-let chartTypeMensal = 'bar';
+    // Função para criar gráfico de categorias
+    async function criarGraficoCategorias() {
+        const ctx = document.getElementById('chartCategorias').getContext('2d');
 
-// Função para alternar tipo de gráfico
-function toggleChartType(tipo) {
-    if (tipo === 'categoria') {
-        chartTypeCategoria = chartTypeCategoria === 'pie' ? 'doughnut' : 'pie';
-        criarGraficoCategorias();
-    } else if (tipo === 'mensal') {
-        chartTypeMensal = chartTypeMensal === 'bar' ? 'line' : 'bar';
-        criarGraficoMensal();
-    }
-}
+        // Destruir gráfico anterior se existir
+        if (chartCategorias) {
+            chartCategorias.destroy();
+        }
 
-// Função para criar gráfico de categorias
-async function criarGraficoCategorias() {
-    const ctx = document.getElementById('chartCategorias').getContext('2d');
-    
-    // Destruir gráfico anterior se existir
-    if (chartCategorias) {
-        chartCategorias.destroy();
-    }
+        try {
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
 
-    try {
-        const mes = document.getElementById('mesSelect').value;
-        const ano = document.getElementById('anoSelect').value;
-        
-        const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
-        const dados = await response.json();
+            const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
+            const dados = await response.json();
 
-        const cores = [
-            '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', 
-            '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
-        ];
+            const cores = [
+                '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
+                '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
+            ];
 
-        chartCategorias = new Chart(ctx, {
-            type: chartTypeCategoria,
-            data: {
-                labels: dados.labels,
-                datasets: [{
-                    data: dados.values,
-                    backgroundColor: cores.slice(0, dados.labels.length),
-                    borderColor: cores.slice(0, dados.labels.length),
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            padding: 20,
-                            usePointStyle: true
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                const valor = context.parsed;
-                                const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                const percentual = ((valor / total) * 100).toFixed(1);
-                                return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+            chartCategorias = new Chart(ctx, {
+                type: chartTypeCategoria,
+                data: {
+                    labels: dados.labels,
+                    datasets: [{
+                        data: dados.values,
+                        backgroundColor: cores.slice(0, dados.labels.length),
+                        borderColor: cores.slice(0, dados.labels.length),
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 20,
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    const valor = context.parsed;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentual = ((valor / total) * 100).toFixed(1);
+                                    return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+                                }
                             }
                         }
                     }
                 }
-            }
-        });
-    } catch (error) {
-        console.error('Erro ao carregar gráfico de categorias:', error);
+            });
+        } catch (error) {
+            console.error('Erro ao carregar gráfico de categorias:', error);
+        }
     }
-}
 
-// Função para carregar comparativo
-async function carregarComparativo() {
-    try {
-        const mes = document.getElementById('mesSelect').value;
-        const ano = document.getElementById('anoSelect').value;
-        
-        const response = await fetch(`/api/graficos/comparativo?mes=${mes}&ano=${ano}`);
-        const dados = await response.json();
-        
-        const container = document.getElementById('comparativoCards');
-        
-        // Calcular variações
-        const variacaoReceitas = calcularVariacao(dados.atual.receitas, dados.anterior.receitas);
-        const variacaoDespesas = calcularVariacao(dados.atual.despesas, dados.anterior.despesas);
-        const variacaoEconomia = calcularVariacao(dados.atual.receitas - dados.atual.despesas, dados.anterior.receitas - dados.anterior.despesas);
-        
-        container.innerHTML = `
+    // Função para carregar comparativo
+    async function carregarComparativo() {
+        try {
+            const mes = document.getElementById('mesSelect').value;
+            const ano = document.getElementById('anoSelect').value;
+
+            const response = await fetch(`/api/graficos/comparativo?mes=${mes}&ano=${ano}`);
+            const dados = await response.json();
+
+            const container = document.getElementById('comparativoCards');
+
+            // Calcular variações
+            const variacaoReceitas = calcularVariacao(dados.atual.receitas, dados.anterior.receitas);
+            const variacaoDespesas = calcularVariacao(dados.atual.despesas, dados.anterior.despesas);
+            const variacaoEconomia = calcularVariacao(dados.atual.receitas - dados.atual.despesas, dados.anterior.receitas - dados.anterior.despesas);
+
+            container.innerHTML = `
             <div class="bg-gradient-to-r from-green-50 to-green-100 rounded-lg p-6 border-2 border-green-200">
                 <div class="flex items-center justify-between mb-4">
                     <h4 class="text-lg font-semibold text-green-800">💰 Receitas</h4>
@@ -1287,142 +1287,142 @@ async function carregarComparativo() {
                 </div>
             </div>
         `;
-    } catch (error) {
-        console.error('Erro ao carregar comparativo:', error);
+        } catch (error) {
+            console.error('Erro ao carregar comparativo:', error);
+        }
     }
-}
 
-// Função para calcular variação
-function calcularVariacao(atual, anterior) {
-    if (anterior === 0) {
+    // Função para calcular variação
+    function calcularVariacao(atual, anterior) {
+        if (anterior === 0) {
+            return {
+                percentual: 'N/A',
+                diferenca: formatarMoeda(atual),
+                icone: '📊',
+                cor: 'text-gray-600'
+            };
+        }
+
+        const variacao = ((atual - anterior) / anterior) * 100;
+        const diferenca = atual - anterior;
+
+        let icone, cor;
+        if (variacao > 0) {
+            icone = '📈';
+            cor = 'text-green-600';
+        } else if (variacao < 0) {
+            icone = '📉';
+            cor = 'text-red-600';
+        } else {
+            icone = '➡️';
+            cor = 'text-gray-600';
+        }
+
         return {
-            percentual: 'N/A',
-            diferenca: formatarMoeda(atual),
-            icone: '📊',
-            cor: 'text-gray-600'
+            percentual: `${variacao > 0 ? '+' : ''}${variacao.toFixed(1)}%`,
+            diferenca: `${variacao > 0 ? '+' : ''}${formatarMoeda(diferenca)}`,
+            icone,
+            cor
         };
     }
-    
-    const variacao = ((atual - anterior) / anterior) * 100;
-    const diferenca = atual - anterior;
-    
-    let icone, cor;
-    if (variacao > 0) {
-        icone = '📈';
-        cor = 'text-green-600';
-    } else if (variacao < 0) {
-        icone = '📉';
-        cor = 'text-red-600';
-    } else {
-        icone = '➡️';
-        cor = 'text-gray-600';
-    }
-    
-    return {
-        percentual: `${variacao > 0 ? '+' : ''}${variacao.toFixed(1)}%`,
-        diferenca: `${variacao > 0 ? '+' : ''}${formatarMoeda(diferenca)}`,
-        icone,
-        cor
-    };
-}
 
-// Função para criar gráfico mensal
-async function criarGraficoMensal() {
-    const ctx = document.getElementById('chartMensal').getContext('2d');
-    
-    // Destruir gráfico anterior se existir
-    if (chartMensal) {
-        chartMensal.destroy();
-    }
+    // Função para criar gráfico mensal
+    async function criarGraficoMensal() {
+        const ctx = document.getElementById('chartMensal').getContext('2d');
 
-    try {
-        const ano = document.getElementById('anoSelect').value;
-        
-        const response = await fetch(`/api/graficos/mensal?ano=${ano}`);
-        const dados = await response.json();
+        // Destruir gráfico anterior se existir
+        if (chartMensal) {
+            chartMensal.destroy();
+        }
 
-        chartMensal = new Chart(ctx, {
-            type: chartTypeMensal,
-            data: {
-                labels: dados.labels,
-                datasets: [
-                    {
-                        label: 'Receitas',
-                        data: dados.receitas,
-                        backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                        borderColor: '#10B981',
-                        borderWidth: 2,
-                        tension: 0.4
-                    },
-                    {
-                        label: 'Despesas',
-                        data: dados.despesas,
-                        backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                        borderColor: '#EF4444',
-                        borderWidth: 2,
-                        tension: 0.4
-                    }
-                ]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'top',
-                        labels: {
-                            padding: 20,
-                            usePointStyle: true
+        try {
+            const ano = document.getElementById('anoSelect').value;
+
+            const response = await fetch(`/api/graficos/mensal?ano=${ano}`);
+            const dados = await response.json();
+
+            chartMensal = new Chart(ctx, {
+                type: chartTypeMensal,
+                data: {
+                    labels: dados.labels,
+                    datasets: [
+                        {
+                            label: 'Receitas',
+                            data: dados.receitas,
+                            backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                            borderColor: '#10B981',
+                            borderWidth: 2,
+                            tension: 0.4
+                        },
+                        {
+                            label: 'Despesas',
+                            data: dados.despesas,
+                            backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                            borderColor: '#EF4444',
+                            borderWidth: 2,
+                            tension: 0.4
                         }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                return `${context.dataset.label}: R$ ${context.parsed.y.toFixed(2)}`;
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                padding: 20,
+                                usePointStyle: true
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    return `${context.dataset.label}: R$ ${context.parsed.y.toFixed(2)}`;
+                                }
                             }
                         }
-                    }
-                },
-                scales: {
-                    y: {
-                        beginAtZero: true,
-                        ticks: {
-                            callback: function(value) {
-                                return 'R$ ' + value.toFixed(2);
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: function (value) {
+                                    return 'R$ ' + value.toFixed(2);
+                                }
                             }
                         }
                     }
                 }
-            }
-        });
-    } catch (error) {
-        console.error('Erro ao carregar gráfico mensal:', error);
+            });
+        } catch (error) {
+            console.error('Erro ao carregar gráfico mensal:', error);
+        }
     }
-}
 
-// Funções do modal de metas
-function abrirModalMetas() {
-    document.getElementById('modalMetas').classList.remove('hidden');
-    document.getElementById('formMeta').reset();
-    document.getElementById('erroMeta').classList.add('hidden');
-    document.getElementById('sucessoMeta').classList.add('hidden');
-    carregarListaMetas();
-}
+    // Funções do modal de metas
+    function abrirModalMetas() {
+        document.getElementById('modalMetas').classList.remove('hidden');
+        document.getElementById('formMeta').reset();
+        document.getElementById('erroMeta').classList.add('hidden');
+        document.getElementById('sucessoMeta').classList.add('hidden');
+        carregarListaMetas();
+    }
 
-function fecharModalMetas() {
-    document.getElementById('modalMetas').classList.add('hidden');
-}
+    function fecharModalMetas() {
+        document.getElementById('modalMetas').classList.add('hidden');
+    }
 
-// Função para carregar metas
-async function carregarMetas() {
-    try {
-        const response = await fetch('/api/metas');
-        const metas = await response.json();
-        
-        const container = document.getElementById('metasContainer');
-        
-        if (metas.length === 0) {
-            container.innerHTML = `
+    // Função para carregar metas
+    async function carregarMetas() {
+        try {
+            const response = await fetch('/api/metas');
+            const metas = await response.json();
+
+            const container = document.getElementById('metasContainer');
+
+            if (metas.length === 0) {
+                container.innerHTML = `
                 <div class="col-span-full text-center py-8">
                     <div class="text-6xl mb-4">🎯</div>
                     <h3 class="text-lg font-semibold text-slate-600 mb-2">Nenhuma meta criada</h3>
@@ -1432,30 +1432,30 @@ async function carregarMetas() {
                     </button>
                 </div>
             `;
-            return;
-        }
-        
-        container.innerHTML = metas.map(meta => {
-            const progresso = (meta.valor_atual / meta.valor_alvo) * 100;
-            const diasRestantes = Math.ceil((new Date(meta.data_limite) - new Date()) / (1000 * 60 * 60 * 24));
-            const status = progresso >= 100 ? 'concluida' : diasRestantes < 0 ? 'atrasada' : 'ativa';
-            
-            let statusClass, statusIcon, statusText;
-            if (status === 'concluida') {
-                statusClass = 'bg-green-100 border-green-300';
-                statusIcon = '🎉';
-                statusText = 'Concluída';
-            } else if (status === 'atrasada') {
-                statusClass = 'bg-red-100 border-red-300';
-                statusIcon = '⚠️';
-                statusText = 'Atrasada';
-            } else {
-                statusClass = 'bg-blue-100 border-blue-300';
-                statusIcon = '🎯';
-                statusText = 'Ativa';
+                return;
             }
-            
-            return `
+
+            container.innerHTML = metas.map(meta => {
+                const progresso = (meta.valor_atual / meta.valor_alvo) * 100;
+                const diasRestantes = Math.ceil((new Date(meta.data_limite) - new Date()) / (1000 * 60 * 60 * 24));
+                const status = progresso >= 100 ? 'concluida' : diasRestantes < 0 ? 'atrasada' : 'ativa';
+
+                let statusClass, statusIcon, statusText;
+                if (status === 'concluida') {
+                    statusClass = 'bg-green-100 border-green-300';
+                    statusIcon = '🎉';
+                    statusText = 'Concluída';
+                } else if (status === 'atrasada') {
+                    statusClass = 'bg-red-100 border-red-300';
+                    statusIcon = '⚠️';
+                    statusText = 'Atrasada';
+                } else {
+                    statusClass = 'bg-blue-100 border-blue-300';
+                    statusIcon = '🎯';
+                    statusText = 'Ativa';
+                }
+
+                return `
                 <div class="bg-white rounded-lg shadow-md p-6 border-2 ${statusClass} hover:shadow-lg transition-shadow">
                     <div class="flex items-start justify-between mb-4">
                         <div class="flex-1">
@@ -1514,20 +1514,20 @@ async function carregarMetas() {
                     </div>
                 </div>
             `;
-        }).join('');
-    } catch (error) {
-        console.error('Erro ao carregar metas:', error);
+            }).join('');
+        } catch (error) {
+            console.error('Erro ao carregar metas:', error);
+        }
     }
-}
 
-// Função para carregar lista de metas no modal
-async function carregarListaMetas() {
-    try {
-        const response = await fetch('/api/metas');
-        const metas = await response.json();
-        
-        const container = document.getElementById('listaMetas');
-        container.innerHTML = metas.map(meta => `
+    // Função para carregar lista de metas no modal
+    async function carregarListaMetas() {
+        try {
+            const response = await fetch('/api/metas');
+            const metas = await response.json();
+
+            const container = document.getElementById('listaMetas');
+            container.innerHTML = metas.map(meta => `
             <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
                 <div class="flex-1">
                     <span class="font-semibold text-slate-800">${meta.nome}</span>
@@ -1543,154 +1543,154 @@ async function carregarListaMetas() {
                 </div>
             </div>
         `).join('');
-    } catch (error) {
-        console.error('Erro ao carregar lista de metas:', error);
+        } catch (error) {
+            console.error('Erro ao carregar lista de metas:', error);
+        }
     }
-}
 
-// Função para criar meta
-async function criarMeta() {
-    const nome = document.getElementById('nomeMeta').value.trim();
-    const valorAlvo = parseFloat(document.getElementById('valorAlvo').value);
-    const dataLimite = document.getElementById('dataLimite').value;
-    const categoria = document.getElementById('categoriaMeta').value;
-    const descricao = document.getElementById('descricaoMeta').value.trim();
-    
-    if (!nome || !valorAlvo || !dataLimite) {
-        document.getElementById('erroMeta').textContent = 'Nome, valor alvo e data limite são obrigatórios';
-        document.getElementById('erroMeta').classList.remove('hidden');
-        return;
-    }
-    
-    if (valorAlvo <= 0) {
-        document.getElementById('erroMeta').textContent = 'Valor alvo deve ser maior que zero';
-        document.getElementById('erroMeta').classList.remove('hidden');
-        return;
-    }
-    
-    try {
-        const response = await fetch('/api/metas', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                nome,
-                valor_alvo: valorAlvo,
-                data_limite: dataLimite,
-                categoria,
-                descricao
-            })
-        });
-        
-        const result = await response.json();
-        
-        if (result.success) {
-            document.getElementById('sucessoMeta').textContent = 'Meta criada com sucesso!';
-            document.getElementById('sucessoMeta').classList.remove('hidden');
-            document.getElementById('formMeta').reset();
-            carregarListaMetas();
-            carregarMetas();
-        } else {
-            document.getElementById('erroMeta').textContent = result.error || 'Erro ao criar meta';
+    // Função para criar meta
+    async function criarMeta() {
+        const nome = document.getElementById('nomeMeta').value.trim();
+        const valorAlvo = parseFloat(document.getElementById('valorAlvo').value);
+        const dataLimite = document.getElementById('dataLimite').value;
+        const categoria = document.getElementById('categoriaMeta').value;
+        const descricao = document.getElementById('descricaoMeta').value.trim();
+
+        if (!nome || !valorAlvo || !dataLimite) {
+            document.getElementById('erroMeta').textContent = 'Nome, valor alvo e data limite são obrigatórios';
+            document.getElementById('erroMeta').classList.remove('hidden');
+            return;
+        }
+
+        if (valorAlvo <= 0) {
+            document.getElementById('erroMeta').textContent = 'Valor alvo deve ser maior que zero';
+            document.getElementById('erroMeta').classList.remove('hidden');
+            return;
+        }
+
+        try {
+            const response = await fetch('/api/metas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    nome,
+                    valor_alvo: valorAlvo,
+                    data_limite: dataLimite,
+                    categoria,
+                    descricao
+                })
+            });
+
+            const result = await response.json();
+
+            if (result.success) {
+                document.getElementById('sucessoMeta').textContent = 'Meta criada com sucesso!';
+                document.getElementById('sucessoMeta').classList.remove('hidden');
+                document.getElementById('formMeta').reset();
+                carregarListaMetas();
+                carregarMetas();
+            } else {
+                document.getElementById('erroMeta').textContent = result.error || 'Erro ao criar meta';
+                document.getElementById('erroMeta').classList.remove('hidden');
+            }
+        } catch (error) {
+            document.getElementById('erroMeta').textContent = 'Erro ao criar meta';
             document.getElementById('erroMeta').classList.remove('hidden');
         }
-    } catch (error) {
-        document.getElementById('erroMeta').textContent = 'Erro ao criar meta';
-        document.getElementById('erroMeta').classList.remove('hidden');
     }
-}
 
-// Event listener para formulário de metas
-document.getElementById('formMeta').addEventListener('submit', async (e) => {
-    try {
-        e.preventDefault();
-        await criarMeta();
-    } catch (error) {
-        console.error('Erro no formulário de metas:', error);
-    }
-});
-
-// Tratamento global de erros
-window.addEventListener('error', (event) => {
-    console.error('Erro global:', event.error);
-});
-
-window.addEventListener('unhandledrejection', (event) => {
-    console.error('Promise rejeitada:', event.reason);
-});
-
-// Carregar nome do usuário
-async function carregarNomeUsuario() {
-    try {
-        const response = await fetch('/api/user-info');
-        if (response.ok) {
-            const data = await response.json();
-            document.getElementById('usernameDisplay').textContent = data.username;
-            
-            // Mostrar botão admin apenas para admin
-            if (data.username === 'admin') {
-                document.getElementById('btnAdmin').classList.remove('hidden');
-            }
+    // Event listener para formulário de metas
+    document.getElementById('formMeta').addEventListener('submit', async (e) => {
+        try {
+            e.preventDefault();
+            await criarMeta();
+        } catch (error) {
+            console.error('Erro no formulário de metas:', error);
         }
-    } catch (error) {
-        console.error('Erro ao carregar nome do usuário:', error);
-    }
-}
-
-// ===== FUNÇÕES BÁSICAS =====
-
-// Função para atualizar resumo quando houver mudanças
-function atualizarResumo() {
-    // Se estivermos na aba de resumo, recarregar
-    if (document.getElementById('content-resumo').classList.contains('active')) {
-        carregarResumo();
-    }
-}
-
-// ===== FUNÇÕES DO SISTEMA DE ABAS =====
-
-// Função para trocar de aba
-function switchTab(tabName) {
-    // Remover active de todos os botões e conteúdos
-    document.querySelectorAll('.tab-button').forEach(btn => {
-        btn.classList.remove('active');
     });
-    document.querySelectorAll('.tab-content').forEach(content => {
-        content.classList.remove('active');
-    });
-    
-    // Adicionar active no botão e conteúdo selecionado
-    document.getElementById(`tab-${tabName}`).classList.add('active');
-    document.getElementById(`content-${tabName}`).classList.add('active');
-    
-    // Carregar dados específicos da aba
-    if (tabName === 'resumo') {
-        carregarResumo();
-    } else if (tabName === 'investimentos') {
-        carregarInvestimentos();
-    } else if (tabName === 'relatorios') {
-        carregarComparativo();
-        criarGraficoCategorias();
-        criarGraficoMensal();
-        carregarMetas();
-    }
-}
 
-// Função para carregar dados do resumo
-async function carregarResumo() {
-    try {
-        const res = await fetch('/api/resumo');
-        const resumo = await res.json();
-        
-        // Atualizar cards do resumo
-        document.getElementById('resumo-totalReceitas').textContent = formatarMoeda(resumo.receitas);
-        document.getElementById('resumo-totalDespesas').textContent = formatarMoeda(resumo.despesas);
-        document.getElementById('resumo-totalEconomia').textContent = formatarMoeda(resumo.economia);
-        document.getElementById('resumo-saldoAtual').textContent = formatarMoeda(resumo.saldo);
-        
-        // Dashboard de contas (resumido)
-        const containerResumo = document.getElementById('resumo-dashboardContas');
-        if (resumo.contas && resumo.contas.length > 0) {
-            containerResumo.innerHTML = resumo.contas.slice(0, 4).map(conta => `
+    // Tratamento global de erros
+    window.addEventListener('error', (event) => {
+        console.error('Erro global:', event.error);
+    });
+
+    window.addEventListener('unhandledrejection', (event) => {
+        console.error('Promise rejeitada:', event.reason);
+    });
+
+    // Carregar nome do usuário
+    async function carregarNomeUsuario() {
+        try {
+            const response = await fetch('/api/user-info');
+            if (response.ok) {
+                const data = await response.json();
+                document.getElementById('usernameDisplay').textContent = data.username;
+
+                // Mostrar botão admin apenas para admin
+                if (data.username === 'admin') {
+                    document.getElementById('btnAdmin').classList.remove('hidden');
+                }
+            }
+        } catch (error) {
+            console.error('Erro ao carregar nome do usuário:', error);
+        }
+    }
+
+    // ===== FUNÇÕES BÁSICAS =====
+
+    // Função para atualizar resumo quando houver mudanças
+    function atualizarResumo() {
+        // Se estivermos na aba de resumo, recarregar
+        if (document.getElementById('content-resumo').classList.contains('active')) {
+            carregarResumo();
+        }
+    }
+
+    // ===== FUNÇÕES DO SISTEMA DE ABAS =====
+
+    // Função para trocar de aba
+    function switchTab(tabName) {
+        // Remover active de todos os botões e conteúdos
+        document.querySelectorAll('.tab-button').forEach(btn => {
+            btn.classList.remove('active');
+        });
+        document.querySelectorAll('.tab-content').forEach(content => {
+            content.classList.remove('active');
+        });
+
+        // Adicionar active no botão e conteúdo selecionado
+        document.getElementById(`tab-${tabName}`).classList.add('active');
+        document.getElementById(`content-${tabName}`).classList.add('active');
+
+        // Carregar dados específicos da aba
+        if (tabName === 'resumo') {
+            carregarResumo();
+        } else if (tabName === 'investimentos') {
+            carregarInvestimentos();
+        } else if (tabName === 'relatorios') {
+            carregarComparativo();
+            criarGraficoCategorias();
+            criarGraficoMensal();
+            carregarMetas();
+        }
+    }
+
+    // Função para carregar dados do resumo
+    async function carregarResumo() {
+        try {
+            const res = await fetch('/api/resumo');
+            const resumo = await res.json();
+
+            // Atualizar cards do resumo
+            document.getElementById('resumo-totalReceitas').textContent = formatarMoeda(resumo.receitas);
+            document.getElementById('resumo-totalDespesas').textContent = formatarMoeda(resumo.despesas);
+            document.getElementById('resumo-totalEconomia').textContent = formatarMoeda(resumo.economia);
+            document.getElementById('resumo-saldoAtual').textContent = formatarMoeda(resumo.saldo);
+
+            // Dashboard de contas (resumido)
+            const containerResumo = document.getElementById('resumo-dashboardContas');
+            if (resumo.contas && resumo.contas.length > 0) {
+                containerResumo.innerHTML = resumo.contas.slice(0, 4).map(conta => `
                 <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
                     <div class="flex items-center justify-between mb-2">
                         <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
@@ -1701,16 +1701,16 @@ async function carregarResumo() {
                     </p>
                 </div>
             `).join('');
-        }
-        
-        // Últimas 5 transações
-        const resTransacoes = await fetch('/api/transacoes');
-        const transacoes = await resTransacoes.json();
-        const ultimas = transacoes.slice(0, 5);
-        
-        const containerTransacoes = document.getElementById('resumo-ultimasTransacoes');
-        if (ultimas.length > 0) {
-            containerTransacoes.innerHTML = ultimas.map(t => `
+            }
+
+            // Últimas 5 transações
+            const resTransacoes = await fetch('/api/transacoes');
+            const transacoes = await resTransacoes.json();
+            const ultimas = transacoes.slice(0, 5);
+
+            const containerTransacoes = document.getElementById('resumo-ultimasTransacoes');
+            if (ultimas.length > 0) {
+                containerTransacoes.innerHTML = ultimas.map(t => `
                 <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50' : 'bg-red-50'} border">
                     <div class="flex-1">
                         <span class="font-semibold text-slate-800 text-sm">${t.descricao}</span>
@@ -1721,120 +1721,120 @@ async function carregarResumo() {
                     </span>
                 </div>
             `).join('');
-        } else {
-            containerTransacoes.innerHTML = '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>';
+            } else {
+                containerTransacoes.innerHTML = '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>';
+            }
+
+            // Gráfico de categorias (resumo)
+            criarGraficoResumo();
+        } catch (error) {
+            console.error('Erro ao carregar resumo:', error);
         }
-        
-        // Gráfico de categorias (resumo)
-        criarGraficoResumo();
-    } catch (error) {
-        console.error('Erro ao carregar resumo:', error);
-    }
-}
-
-// Criar gráfico do resumo
-let chartResumo = null;
-async function criarGraficoResumo() {
-    const ctx = document.getElementById('resumo-chartCategorias');
-    if (!ctx) return;
-    
-    if (chartResumo) {
-        chartResumo.destroy();
     }
 
-    try {
-        const mes = new Date().getMonth() + 1;
-        const ano = new Date().getFullYear();
-        
-        const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
-        const dados = await response.json();
+    // Criar gráfico do resumo
+    let chartResumo = null;
+    async function criarGraficoResumo() {
+        const ctx = document.getElementById('resumo-chartCategorias');
+        if (!ctx) return;
 
-        const cores = [
-            '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6', 
-            '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
-        ];
+        if (chartResumo) {
+            chartResumo.destroy();
+        }
 
-        chartResumo = new Chart(ctx.getContext('2d'), {
-            type: 'pie',
-            data: {
-                labels: dados.labels,
-                datasets: [{
-                    data: dados.values,
-                    backgroundColor: cores.slice(0, dados.labels.length),
-                    borderColor: cores.slice(0, dados.labels.length),
-                    borderWidth: 2
-                }]
-            },
-            options: {
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        position: 'bottom',
-                        labels: {
-                            padding: 15,
-                            usePointStyle: true,
-                            font: { size: 11 }
-                        }
-                    },
-                    tooltip: {
-                        callbacks: {
-                            label: function(context) {
-                                const valor = context.parsed;
-                                const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                const percentual = ((valor / total) * 100).toFixed(1);
-                                return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+        try {
+            const mes = new Date().getMonth() + 1;
+            const ano = new Date().getFullYear();
+
+            const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
+            const dados = await response.json();
+
+            const cores = [
+                '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
+                '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
+            ];
+
+            chartResumo = new Chart(ctx.getContext('2d'), {
+                type: 'pie',
+                data: {
+                    labels: dados.labels,
+                    datasets: [{
+                        data: dados.values,
+                        backgroundColor: cores.slice(0, dados.labels.length),
+                        borderColor: cores.slice(0, dados.labels.length),
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'bottom',
+                            labels: {
+                                padding: 15,
+                                usePointStyle: true,
+                                font: { size: 11 }
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    const valor = context.parsed;
+                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
+                                    const percentual = ((valor / total) * 100).toFixed(1);
+                                    return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
+                                }
                             }
                         }
                     }
                 }
-            }
-        });
-    } catch (error) {
-        console.error('Erro ao carregar gráfico de categorias:', error);
+            });
+        } catch (error) {
+            console.error('Erro ao carregar gráfico de categorias:', error);
+        }
     }
-}
 
-// ===== FIM DAS FUNÇÕES DE ABAS =====
+    // ===== FIM DAS FUNÇÕES DE ABAS =====
 
-// Carregar dados ao iniciar (assumindo que usuário está logado)
-// Carregar aba inicial (resumo)
-carregarResumo();
+    // Carregar dados ao iniciar (assumindo que usuário está logado)
+    // Carregar aba inicial (resumo)
+    carregarResumo();
 
-// Carregar dados da aba de contas
-carregarDados();
-carregarNomeUsuario();
+    // Carregar dados da aba de contas
+    carregarDados();
+    carregarNomeUsuario();
 
-// Garantir que as contas sejam carregadas no dropdown de transações
-setTimeout(() => {
-    carregarContas();
-}, 100);
+    // Garantir que as contas sejam carregadas no dropdown de transações
+    setTimeout(() => {
+        carregarContas();
+    }, 100);
 
-// ============ INVESTIMENTOS ============
+    // ============ INVESTIMENTOS ============
 
-async function carregarInvestimentos() {
-    const [resResumo, resLista] = await Promise.all([
-        fetch('/api/investimentos/resumo'),
-        fetch('/api/investimentos')
-    ]);
-    
-    const resumo = await resResumo.json();
-    const lista = await resLista.json();
-    
-    // Cards resumo
-    document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
-    document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
-    document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
-    document.getElementById('inv-percentual').textContent = resumo.percentual.toFixed(2) + '%';
-    
-    // Lista
-    const container = document.getElementById('listaInvestimentos');
-    if (lista.length === 0) {
-        container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento cadastrado</p>';
-        return;
-    }
-    
-    container.innerHTML = lista.map(inv => `
+    async function carregarInvestimentos() {
+        const [resResumo, resLista] = await Promise.all([
+            fetch('/api/investimentos/resumo'),
+            fetch('/api/investimentos')
+        ]);
+
+        const resumo = await resResumo.json();
+        const lista = await resLista.json();
+
+        // Cards resumo
+        document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
+        document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
+        document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
+        document.getElementById('inv-percentual').textContent = resumo.percentual.toFixed(2) + '%';
+
+        // Lista
+        const container = document.getElementById('listaInvestimentos');
+        if (lista.length === 0) {
+            container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento cadastrado</p>';
+            return;
+        }
+
+        container.innerHTML = lista.map(inv => `
         <div class="bg-white rounded-lg shadow-lg p-6 border-2 hover:shadow-xl transition-shadow">
             <div class="flex justify-between items-start mb-4">
                 <div>
@@ -1867,50 +1867,50 @@ async function carregarInvestimentos() {
             ${inv.observacoes ? `<p class="text-xs text-slate-500 mt-3 pt-3 border-t">${inv.observacoes}</p>` : ''}
         </div>
     `).join('');
-}
+    }
 
-function getTipoLabel(tipo) {
-    const tipos = {
-        'renda_fixa': '🏦 Renda Fixa',
-        'acoes': '📈 Ações',
-        'fundos': '🏠 Fundos Imobiliários',
-        'cripto': '₿ Criptomoedas'
-    };
-    return tipos[tipo] || tipo;
-}
+    function getTipoLabel(tipo) {
+        const tipos = {
+            'renda_fixa': '🏦 Renda Fixa',
+            'acoes': '📈 Ações',
+            'fundos': '🏠 Fundos Imobiliários',
+            'cripto': '₿ Criptomoedas'
+        };
+        return tipos[tipo] || tipo;
+    }
 
-// Form submit
-document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    
-    const dados = {
-        nome: document.getElementById('inv-nome').value,
-        tipo: document.getElementById('inv-tipo').value,
-        valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
-        valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
-        data_investimento: document.getElementById('inv-data').value,
-        instituicao: document.getElementById('inv-instituicao').value || null,
-        observacoes: document.getElementById('inv-obs').value || null
-    };
-    
-    const res = await fetch('/api/investimentos', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify(dados)
+    // Form submit
+    document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const dados = {
+            nome: document.getElementById('inv-nome').value,
+            tipo: document.getElementById('inv-tipo').value,
+            valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
+            valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
+            data_investimento: document.getElementById('inv-data').value,
+            instituicao: document.getElementById('inv-instituicao').value || null,
+            observacoes: document.getElementById('inv-obs').value || null
+        };
+
+        const res = await fetch('/api/investimentos', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
+
+        if (res.ok) {
+            document.getElementById('formInvestimento').reset();
+            carregarInvestimentos();
+            alert('✅ Investimento adicionado!');
+        } else {
+            alert('❌ Erro ao adicionar');
+        }
     });
-    
-    if (res.ok) {
-        document.getElementById('formInvestimento').reset();
-        carregarInvestimentos();
-        alert('✅ Investimento adicionado!');
-    } else {
-        alert('❌ Erro ao adicionar');
-    }
-});
 
-async function deletarInvestimento(id) {
-    if (confirm('🗑️ Deletar este investimento?')) {
-        await fetch(`/api/investimentos/${id}`, {method: 'DELETE'});
-        carregarInvestimentos();
+    async function deletarInvestimento(id) {
+        if (confirm('🗑️ Deletar este investimento?')) {
+            await fetch(`/api/investimentos/${id}`, { method: 'DELETE' });
+            carregarInvestimentos();
+        }
     }
-}
