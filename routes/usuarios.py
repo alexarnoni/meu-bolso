@@ -1,10 +1,29 @@
+"""Rotas de usuários.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
+from functools import wraps
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
-from utils.security import hash_password, login_required, verify_password
+from utils.security import csrf_protect, hash_password, login_required, verify_password
 
 usuarios_bp = Blueprint('usuarios', __name__)
 
+
+def admin_required_api(f):
+    @wraps(f)
+    def decorated(*args, **kwargs):
+        if session.get('user_id') != 'admin':
+            return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+        return f(*args, **kwargs)
+
+    return decorated
+
+
 @usuarios_bp.route('/api/usuarios')
+@login_required
+@admin_required_api
 def api_usuarios():
     with get_db() as conn:
         cursor = conn.cursor()
@@ -14,6 +33,9 @@ def api_usuarios():
     return jsonify(usuarios)
 
 @usuarios_bp.route('/api/usuarios/<int:id>', methods=['DELETE'])
+@login_required
+@admin_required_api
+@csrf_protect
 def api_deletar_usuario(id):
     with get_db() as conn:
         cursor = conn.cursor()
@@ -22,6 +44,9 @@ def api_deletar_usuario(id):
     return jsonify({'success': True})
 
 @usuarios_bp.route('/api/usuarios/<int:id>/toggle', methods=['POST'])
+@login_required
+@admin_required_api
+@csrf_protect
 def api_toggle_usuario(id):
     with get_db() as conn:
         cursor = conn.cursor()
@@ -31,6 +56,7 @@ def api_toggle_usuario(id):
 
 @usuarios_bp.route('/api/change-password', methods=['POST'])
 @login_required
+@csrf_protect
 def api_change_password():
     dados = request.json
     senha_atual = dados.get('senha_atual')

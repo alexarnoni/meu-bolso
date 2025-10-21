@@ -1,11 +1,19 @@
+"""Rotas de transações.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
 
 import uuid
 
+from utils.security import csrf_protect, login_required
+
 transacoes_bp = Blueprint('transacoes', __name__)
 
 @transacoes_bp.route('/api/transacoes', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_transacoes():
     if request.method == 'POST':
         dados = request.json
@@ -77,7 +85,7 @@ def api_transacoes():
                 ))
                 
                 # Atualizar saldo da conta (LÓGICA DIFERENTE PARA CARTÃO)
-                cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (dados['conta_id'],))
+                cursor.execute('SELECT tipo_conta FROM contas WHERE id = ? AND user_id = ?', (dados['conta_id'], user_id))
                 conta = cursor.fetchone()
 
                 if conta:
@@ -129,6 +137,8 @@ def api_transacoes():
     return jsonify(transacoes)
 
 @transacoes_bp.route('/api/transacoes/<int:id>', methods=['DELETE'])
+@login_required
+@csrf_protect
 def api_deletar_transacao(id):
     user_id = session.get('user_id')
     with get_db() as conn:
@@ -152,6 +162,8 @@ def api_deletar_transacao(id):
     return jsonify({'success': True})
 
 @transacoes_bp.route('/api/transacoes/<int:id>/toggle', methods=['POST'])
+@login_required
+@csrf_protect
 def api_toggle_transacao(id):
     user_id = session.get('user_id')
     with get_db() as conn:
@@ -184,6 +196,8 @@ def api_toggle_transacao(id):
     return jsonify({'success': True})
 
 @transacoes_bp.route('/api/transacoes/<int:id>', methods=['PUT'])
+@login_required
+@csrf_protect
 def api_editar_transacao(id):
     """Editar uma transação existente"""
     user_id = session.get('user_id')
@@ -222,7 +236,7 @@ def api_editar_transacao(id):
         # 1. Reverter impacto da transação antiga no saldo (se estava paga)
         if transacao_antiga['pago']:
             # Verificar tipo da conta antiga
-            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (transacao_antiga['conta_id'],))
+            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ? AND user_id = ?', (transacao_antiga['conta_id'], user_id))
             conta_antiga = cursor.fetchone()
             
             if conta_antiga and conta_antiga['tipo_conta'] == 'corrente':
@@ -256,7 +270,7 @@ def api_editar_transacao(id):
         # 3. Aplicar impacto da transação nova no saldo (se está paga)
         if novo_pago:
             # Verificar tipo da conta nova
-            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ?', (nova_conta_id,))
+            cursor.execute('SELECT tipo_conta FROM contas WHERE id = ? AND user_id = ?', (nova_conta_id, user_id))
             conta_nova = cursor.fetchone()
             
             if conta_nova and conta_nova['tipo_conta'] == 'corrente':

@@ -1,10 +1,16 @@
+"""Rotas de metas.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
-from datetime import datetime
+from utils.security import csrf_protect, login_required
 
 metas_bp = Blueprint('metas', __name__)
 
 @metas_bp.route('/api/metas', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_metas():
     if request.method == 'POST':
         dados = request.json
@@ -48,6 +54,8 @@ def api_metas():
     return jsonify(metas)
 
 @metas_bp.route('/api/metas/<int:id>', methods=['PUT', 'DELETE'])
+@login_required
+@csrf_protect
 def api_meta_individual(id):
     user_id = session.get('user_id')
     
@@ -83,6 +91,8 @@ def api_meta_individual(id):
             return jsonify({'success': False, 'error': 'Erro ao remover meta'}), 500
 
 @metas_bp.route('/api/metas/<int:id>/atualizar-valor', methods=['POST'])
+@login_required
+@csrf_protect
 def api_atualizar_valor_meta(id):
     user_id = session.get('user_id')
     dados = request.json

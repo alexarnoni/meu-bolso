@@ -1,21 +1,17 @@
+"""Rotas de resumo financeiro.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
+from utils.security import login_required
 
 resumo_bp = Blueprint('resumo', __name__)
 
 @resumo_bp.route('/api/resumo')
+@login_required
 def api_resumo():
     user_id = session.get('user_id')
-    if not user_id:
-        # Return default data for demo purposes
-        return jsonify({
-            'receitas': 0.0,
-            'despesas': 0.0,
-            'economia': 0.0,
-            'saldo': 0.0,
-            'contas': []
-        })
-    
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)
     

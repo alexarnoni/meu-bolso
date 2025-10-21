@@ -1,10 +1,17 @@
+"""Rotas de temas personalizados.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
 from datetime import datetime
+from utils.security import csrf_protect, login_required
 
 temas_bp = Blueprint('temas', __name__)
 
 @temas_bp.route('/api/temas', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_temas():
     if request.method == 'POST':
         dados = request.json
@@ -60,6 +67,8 @@ def api_temas():
     return jsonify(temas)
 
 @temas_bp.route('/api/temas/<int:id>', methods=['PUT', 'DELETE'])
+@login_required
+@csrf_protect
 def api_tema_individual(id):
     user_id = session.get('user_id')
     
@@ -92,6 +101,8 @@ def api_tema_individual(id):
             return jsonify({'success': False, 'error': 'Erro ao remover tema'}), 500
 
 @temas_bp.route('/api/temas/<int:id>/aplicar', methods=['POST'])
+@login_required
+@csrf_protect
 def api_aplicar_tema(id):
     user_id = session.get('user_id')
     

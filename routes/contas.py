@@ -1,6 +1,10 @@
+"""Rotas de contas.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
-from utils.security import login_required
+from utils.security import csrf_protect, login_required
 
 contas_bp = Blueprint('contas', __name__)
 
@@ -8,6 +12,7 @@ contas_bp = Blueprint('contas', __name__)
 
 @contas_bp.route('/api/contas', methods=['GET', 'POST'])
 @login_required
+@csrf_protect
 def api_contas():
     user_id = session.get('user_id')
     
@@ -74,6 +79,7 @@ def api_contas():
 
 @contas_bp.route('/api/contas/<int:id>', methods=['PUT', 'DELETE'])
 @login_required
+@csrf_protect
 def api_gerenciar_conta(id):
     user_id = session.get('user_id')
     
@@ -126,6 +132,7 @@ def api_gerenciar_conta(id):
 
 @contas_bp.route('/api/contas/saldos', methods=['POST'])
 @login_required
+@csrf_protect
 def api_atualizar_saldos():
     user_id = session.get('user_id')
     

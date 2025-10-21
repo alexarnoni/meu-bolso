@@ -1,9 +1,16 @@
+"""Rotas de investimentos.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
+from utils.security import csrf_protect, login_required
 
 investimentos_bp = Blueprint('investimentos', __name__)
 
 @investimentos_bp.route('/api/investimentos', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_investimentos():
     user_id = session.get('user_id')
     
@@ -41,6 +48,8 @@ def api_investimentos():
     return jsonify(investimentos)
 
 @investimentos_bp.route('/api/investimentos/<int:id>', methods=['PUT', 'DELETE'])
+@login_required
+@csrf_protect
 def api_investimento(id):
     user_id = session.get('user_id')
     
@@ -65,6 +74,7 @@ def api_investimento(id):
     return jsonify({'success': True})
 
 @investimentos_bp.route('/api/investimentos/resumo')
+@login_required
 def api_investimentos_resumo():
     user_id = session.get('user_id')
     

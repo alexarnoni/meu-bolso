@@ -1,6 +1,10 @@
+"""Rotas de perfil.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, render_template_string, jsonify, session, redirect, url_for, request
 from db_core import get_db
-from utils.security import hash_password, login_required, verify_password
+from utils.security import csrf_protect, hash_password, login_required, verify_password
 
 perfil_bp = Blueprint('perfil', __name__)
 
@@ -43,6 +47,7 @@ def api_perfil_dados():
 
 @perfil_bp.route('/api/perfil/alterar-senha', methods=['POST'])
 @login_required
+@csrf_protect
 def api_alterar_senha_perfil():
     """Altera senha do usuário (versão do perfil)"""
     dados = request.json
