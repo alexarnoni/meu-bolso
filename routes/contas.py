@@ -1,20 +1,6 @@
 from flask import Blueprint, request, jsonify, session
-from contextlib import contextmanager
-import sqlite3
+from db_core import get_db
 from utils.security import login_required
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 contas_bp = Blueprint('contas', __name__)
 
@@ -97,6 +83,7 @@ def api_gerenciar_conta(id):
         nome = dados.get('nome')
         saldo_atual = dados.get('saldo_atual', 0.0)
         cor = dados.get('cor', '#3B82F6')
+        tipo_conta = dados.get('tipo_conta')
         
         if not nome:
             return jsonify({'success': False, 'error': 'Nome da conta é obrigatório'}), 400
@@ -105,10 +92,14 @@ def api_gerenciar_conta(id):
             with get_db() as conn:
                 cursor = conn.cursor()
                 
-                # Verificar se já existe conta com esse nome E tipo (exceto a atual) para este usuário
-                cursor.execute('SELECT id FROM contas WHERE nome = ? AND tipo_conta = ? AND ativo = 1 AND id != ? AND user_id = ?', (nome, tipo_conta, id, user_id))
-                if cursor.fetchone():
-                    return jsonify({'success': False, 'error': f'Já existe uma conta {tipo_conta} com esse nome'}), 400
+                # Verificar duplicidade apenas quando tipo_conta for fornecido
+                if tipo_conta:
+                    cursor.execute(
+                        'SELECT id FROM contas WHERE nome = ? AND tipo_conta = ? AND ativo = 1 AND id != ? AND user_id = ?',
+                        (nome, tipo_conta, id, user_id)
+                    )
+                    if cursor.fetchone():
+                        return jsonify({'success': False, 'error': f'Já existe uma conta {tipo_conta} com esse nome'}), 400
                 
                 cursor.execute('''
                     UPDATE contas 

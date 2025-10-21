@@ -1,10 +1,10 @@
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
 import sqlite3
 from datetime import datetime
-from contextlib import contextmanager
 import os
 import time
-from config import AppConfig, DatabaseConfig
+from config import AppConfig
+from db_core import get_db
 
 # Importar blueprints
 from routes.graficos import graficos_bp
@@ -97,23 +97,6 @@ def security_headers(response):
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
     return response
-
-# Arquivo do banco de dados
-DB_FILE = DatabaseConfig.DATABASE_PATH
-
-# Context manager para conexão com o banco
-@contextmanager
-def get_db():
-    conn = sqlite3.connect(DB_FILE)
-    conn.row_factory = sqlite3.Row  # Retorna resultados como dicionários
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 def criar_dados_padrao_usuario(username, conn=None):
     """Cria categorias e conta padrão para novo usuário"""

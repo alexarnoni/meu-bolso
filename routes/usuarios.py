@@ -1,20 +1,7 @@
 from flask import Blueprint, request, jsonify, session
-from contextlib import contextmanager
-import sqlite3
+from db_core import get_db
 from utils.security import hash_password, login_required, verify_password
 
-@contextmanager
-def get_db():
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 usuarios_bp = Blueprint('usuarios', __name__)
 
 @usuarios_bp.route('/api/usuarios')
