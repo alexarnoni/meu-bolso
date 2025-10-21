@@ -1,15 +1,7 @@
 from flask import Blueprint, request, jsonify, session
 from contextlib import contextmanager
 import sqlite3
-from functools import wraps
-
-def login_required(f):
-    def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            return jsonify({'error': 'Usuário não autenticado'}), 401
-        return f(*args, **kwargs)
-    decorated_function.__name__ = f.__name__
-    return decorated_function
+from utils.security import login_required
 
 @contextmanager
 def get_db():

@@ -1,7 +1,7 @@
 from flask import Blueprint, render_template_string, jsonify, session, redirect, url_for, request
 from contextlib import contextmanager
 import sqlite3
-from utils.security import hash_password, verify_password
+from utils.security import hash_password, login_required, verify_password
 
 @contextmanager
 def get_db():
@@ -17,14 +17,6 @@ def get_db():
         conn.close()
 
 perfil_bp = Blueprint('perfil', __name__)
-
-def login_required(f):
-    def decorated_function(*args, **kwargs):
-        if 'user_id' not in session:
-            return redirect(url_for('login'))
-        return f(*args, **kwargs)
-    decorated_function.__name__ = f.__name__
-    return decorated_function
 
 @perfil_bp.route('/perfil')
 @login_required
@@ -99,7 +91,7 @@ def api_alterar_senha_perfil():
             WHERE username = ?
         ''', (password_hash, user_id))
     
-    return jsonify({'success': True, 'message': 'Senha alterada com sucesso!'})
+    return jsonify({'success': True})
 
 # Template HTML
 PERFIL_TEMPLATE = '''
