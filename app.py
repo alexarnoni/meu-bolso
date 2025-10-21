@@ -1,10 +1,9 @@
 from flask import Flask, render_template_string, request, jsonify, session, redirect, url_for
 import sqlite3
 from datetime import datetime
-import os
 import time
-import secrets
-from config import AppConfig
+
+from core.settings import ALLOWED_ORIGINS, SECRET_KEY, SESSION_COOKIE_SECURE
 from db_core import get_db
 
 # Importar blueprints
@@ -27,7 +26,8 @@ from utils.security import csrf_protect, hash_password, login_required, verify_p
 app = Flask(__name__)
 
 # Configurações de segurança
-app.secret_key = AppConfig.SECRET_KEY
+app.secret_key = SECRET_KEY
+app.config['SESSION_COOKIE_SECURE'] = SESSION_COOKIE_SECURE
 
 # Registrar blueprints
 app.register_blueprint(graficos_bp)
@@ -44,7 +44,6 @@ app.register_blueprint(alertas_bp)
 app.register_blueprint(admin_bp)
 app.register_blueprint(perfil_bp)
 app.register_blueprint(investimentos_bp)
-app.config['SESSION_COOKIE_SECURE'] = True
 app.config['SESSION_COOKIE_HTTPONLY'] = True
 app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
 
@@ -97,7 +96,22 @@ def security_headers(response):
     response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
     response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
+    if ALLOWED_ORIGINS:
+        origin = request.headers.get('Origin')
+        if origin and (origin in ALLOWED_ORIGINS or '*' in ALLOWED_ORIGINS):
+            response.headers['Access-Control-Allow-Origin'] = origin if origin in ALLOWED_ORIGINS else '*'
+            vary_header = response.headers.get('Vary')
+            response.headers['Vary'] = 'Origin' if not vary_header else f"{vary_header}, Origin"
+            response.headers['Access-Control-Allow-Credentials'] = 'true'
+            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, PATCH, DELETE, OPTIONS'
+            requested_headers = request.headers.get('Access-Control-Request-Headers', 'Authorization, Content-Type')
+            response.headers['Access-Control-Allow-Headers'] = requested_headers
     return response
+
+
+@app.route('/healthz', methods=['GET'])
+def healthz():
+    return jsonify({"status": "ok"}), 200
 
 def criar_dados_padrao_usuario(username, conn=None):
     """Cria categorias e conta padrão para novo usuário"""
