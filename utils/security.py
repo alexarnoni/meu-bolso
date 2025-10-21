@@ -1,8 +1,11 @@
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timedelta
+from functools import wraps
 import hashlib
 import secrets
+
+from flask import jsonify, redirect, request, session, url_for
 
 class SecurityManager:
     def __init__(self):
@@ -167,5 +170,18 @@ def verify_password(password, stored_hash):
     try:
         salt, password_hash = stored_hash.split(':')
         return hashlib.sha256((password + salt).encode()).hexdigest() == password_hash
-    except:
+    except Exception:
         return False
+
+
+def login_required(f):
+    """Decorator padrão para exigir sessão autenticada"""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if 'user_id' not in session:
+            if request.path.startswith('/api/'):
+                return jsonify({'error': 'Não autorizado'}), 401
+            return redirect(url_for('login'))
+        return f(*args, **kwargs)
+    return decorated_function
+

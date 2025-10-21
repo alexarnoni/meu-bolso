@@ -37,7 +37,7 @@ def init_database():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
-                salt TEXT NOT NULL,
+                salt TEXT DEFAULT '',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 ultimo_login TIMESTAMP
