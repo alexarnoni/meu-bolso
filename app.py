@@ -2,6 +2,7 @@ from flask import Flask, render_template_string, request, jsonify, session, redi
 import sqlite3
 from datetime import datetime
 import time
+from urllib.parse import urlparse
 
 from core.settings import ALLOWED_ORIGINS, SECRET_KEY, SESSION_COOKIE_SECURE
 from db_core import get_db
@@ -26,6 +27,8 @@ from utils.security import csrf_protect, hash_password, login_required, verify_p
 app = Flask(__name__)
 
 # Configurações de segurança
+# Para implantações no Cloud Run o origin esperado é https://<app>.run.app, que deve
+# ser incluído em ALLOWED_ORIGINS para alinhar CORS e CSP.
 app.secret_key = SECRET_KEY
 app.config['SESSION_COOKIE_SECURE'] = SESSION_COOKIE_SECURE
 
@@ -95,7 +98,33 @@ def security_headers(response):
     response.headers['X-XSS-Protection'] = '1; mode=block'
     response.headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains'
     response.headers['Referrer-Policy'] = 'strict-origin-when-cross-origin'
-    response.headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdn.tailwindcss.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' https://fonts.gstatic.com; connect-src 'self' https://cdn.jsdelivr.net;"
+
+    allowed_cloud_run_sources = []
+    # Cloud Run domains listed em ALLOWED_ORIGINS são adicionados à CSP para permitir o host *.run.app.
+    for origin in ALLOWED_ORIGINS:
+        normalized_origin = (origin or '').strip().rstrip('/')
+        if not normalized_origin:
+            continue
+        hostname = urlparse(normalized_origin).hostname or ''
+        if hostname.endswith('.run.app'):
+            allowed_cloud_run_sources.append(normalized_origin)
+
+    def _directive(name, sources):
+        if allowed_cloud_run_sources:
+            combined_sources = sources + allowed_cloud_run_sources
+        else:
+            combined_sources = sources
+        return f"{name} {' '.join(dict.fromkeys(combined_sources))}"
+
+    csp_segments = [
+        _directive("default-src", ["'self'"]),
+        _directive("script-src", ["'self'", "'unsafe-inline'", "https://cdn.jsdelivr.net", "https://cdn.tailwindcss.com"]),
+        _directive("style-src", ["'self'", "'unsafe-inline'", "https://cdn.tailwindcss.com"]),
+        _directive("img-src", ["'self'", "data:"]),
+        _directive("font-src", ["'self'", "https://fonts.gstatic.com"]),
+        _directive("connect-src", ["'self'", "https://cdn.jsdelivr.net"]),
+    ]
+    response.headers['Content-Security-Policy'] = '; '.join(csp_segments)
     if ALLOWED_ORIGINS:
         origin = request.headers.get('Origin')
         if origin and (origin in ALLOWED_ORIGINS or '*' in ALLOWED_ORIGINS):
