@@ -1,9 +1,15 @@
+"""Rotas administrativas.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, render_template_string, jsonify, session, redirect, url_for, request
 from db_core import get_db
 from datetime import datetime, timedelta
 from functools import wraps
 import os
 import shutil
+
+from utils.security import csrf_protect
 
 admin_bp = Blueprint('admin', __name__)
 
@@ -157,6 +163,7 @@ def admin_user_details(username):
 
 @admin_bp.route('/admin/api/user/<username>/toggle', methods=['POST'])
 @admin_required
+@csrf_protect
 def admin_toggle_user(username):
     """Ativar/desativar usuário"""
     if username == 'admin':
@@ -170,6 +177,7 @@ def admin_toggle_user(username):
 
 @admin_bp.route('/admin/api/user/<username>/reset-password', methods=['POST'])
 @admin_required
+@csrf_protect
 def admin_reset_password(username):
     """
     Resetar senha do usuário com envio automático de email
@@ -239,6 +247,7 @@ def admin_reset_password(username):
 
 @admin_bp.route('/admin/api/user/<username>/delete', methods=['DELETE'])
 @admin_required
+@csrf_protect
 def admin_delete_user(username):
     """Deletar usuário (soft delete)"""
     if username == 'admin':
@@ -314,6 +323,7 @@ def admin_chart_top_categories():
 
 @admin_bp.route('/admin/api/backup', methods=['POST'])
 @admin_required
+@csrf_protect
 def admin_backup():
     """Criar backup manual do banco de dados"""
     try:

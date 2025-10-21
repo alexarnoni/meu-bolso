@@ -1,9 +1,15 @@
+"""Rotas de gráficos.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
+from utils.security import login_required
 
 graficos_bp = Blueprint('graficos', __name__)
 
 @graficos_bp.route('/api/graficos/categorias')
+@login_required
 def api_graficos_categorias():
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)
@@ -37,6 +43,7 @@ def api_graficos_categorias():
     })
 
 @graficos_bp.route('/api/graficos/mensal')
+@login_required
 def api_graficos_mensal():
     ano = request.args.get('ano', type=int)
     user_id = session.get('user_id')
@@ -76,6 +83,7 @@ def api_graficos_mensal():
     })
 
 @graficos_bp.route('/api/graficos/comparativo')
+@login_required
 def api_graficos_comparativo():
     mes = request.args.get('mes', type=int)
     ano = request.args.get('ano', type=int)

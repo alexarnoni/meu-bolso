@@ -185,3 +185,19 @@ def login_required(f):
         return f(*args, **kwargs)
     return decorated_function
 
+
+def csrf_protect(f):
+    """Decorator simples para validar o cabeçalho X-CSRF-Token."""
+    @wraps(f)
+    def decorated_function(*args, **kwargs):
+        if request.method in ('POST', 'PUT', 'DELETE'):
+            header_token = request.headers.get('X-CSRF-Token')
+            session_token = session.get('csrf_token')
+
+            if not session_token or not header_token or not secrets.compare_digest(header_token, session_token):
+                return jsonify({'error': 'CSRF token inválido ou ausente'}), 403
+
+        return f(*args, **kwargs)
+
+    return decorated_function
+

@@ -1,10 +1,17 @@
+"""Rotas de transferências.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
 from datetime import datetime
+from utils.security import csrf_protect, login_required
 
 transferencias_bp = Blueprint('transferencias', __name__)
 
 @transferencias_bp.route('/api/transferencias', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_transferencias():
     if request.method == 'POST':
         dados = request.json
@@ -72,6 +79,8 @@ def api_transferencias():
     return jsonify(transferencias)
 
 @transferencias_bp.route('/api/transferencias/<int:id>', methods=['DELETE'])
+@login_required
+@csrf_protect
 def api_deletar_transferencia(id):
     user_id = session.get('user_id')
     

@@ -3,6 +3,7 @@ import sqlite3
 from datetime import datetime
 import os
 import time
+import secrets
 from config import AppConfig
 from db_core import get_db
 
@@ -21,7 +22,7 @@ from routes.alertas import alertas_bp
 from routes.admin import admin_bp
 from routes.perfil import perfil_bp
 from routes.investimentos import investimentos_bp
-from utils.security import hash_password, login_required, verify_password
+from utils.security import csrf_protect, hash_password, login_required, verify_password
 
 app = Flask(__name__)
 
@@ -1788,6 +1789,7 @@ def index():
     return render_template_string(HTML_TEMPLATE)
 
 @app.route('/login', methods=['GET', 'POST'])
+@csrf_protect
 def login():
     error = None
     status = 200
@@ -1837,6 +1839,7 @@ def login():
 
                 if not error:
                     session['user_id'] = username
+                    session['csrf_token'] = secrets.token_urlsafe(32)
                     update_last_login(username)
                     return redirect(url_for('index'))
         else:
@@ -1862,6 +1865,7 @@ def login():
                 else:
                     if user and verify_password(password, user['password_hash']):
                         session['user_id'] = username
+                        session['csrf_token'] = secrets.token_urlsafe(32)
                         update_last_login(username)
                         criar_dados_padrao_usuario(username)
                         return redirect(url_for('index'))
@@ -1869,12 +1873,18 @@ def login():
                         error = 'Usuário ou senha inválidos.'
                         status = 401
 
+    else:
+        session['csrf_token'] = secrets.token_urlsafe(32)
+
     response = render_template_string(LOGIN_TEMPLATE, error=error)
     return (response, status) if status != 200 else response
 
 @app.route('/logout', methods=['POST'])
+@login_required
+@csrf_protect
 def logout():
     session.pop('user_id', None)
+    session.pop('csrf_token', None)
     return redirect(url_for('login'))
 
 @app.route('/')
@@ -1889,19 +1899,30 @@ def api_user_info():
     return jsonify({'username': user_id})
 
 
+@app.route('/api/csrf', methods=['GET'])
+@login_required
+def api_csrf_token():
+    token = session.get('csrf_token')
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session['csrf_token'] = token
+    return jsonify({'csrf': token})
+
+
 
 
 @app.route('/api/categorias', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_categorias():
     user_id = session.get('user_id')
-    
+
     if request.method == 'POST':
-        # Only allow POST for authenticated users
-        if 'user_id' not in session:
-            return jsonify({'success': False, 'error': 'Não autorizado'}), 401
-            
-        nome = request.json['nome']
-        
+        nome = (request.json or {}).get('nome')
+
+        if not nome:
+            return jsonify({'success': False, 'error': 'Nome da categoria é obrigatório'}), 400
+
         try:
             with get_db() as conn:
                 cursor = conn.cursor()
@@ -1915,7 +1936,6 @@ def api_categorias():
         except sqlite3.IntegrityError:
             return jsonify({'success': False, 'error': 'Categoria já existe'}), 400
     
-    # GET - Allow for all users (including unauthenticated)
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('SELECT nome FROM categorias WHERE user_id = ? ORDER BY nome', (user_id,))
@@ -1927,22 +1947,24 @@ def api_categorias():
 
 @app.route('/api/contas/saldos', methods=['POST'])
 @login_required
+@csrf_protect
 def api_atualizar_saldos():
     dados = request.json
     alteracoes = dados['alteracoes']
-    
+    user_id = session.get('user_id')
+
     with get_db() as conn:
         cursor = conn.cursor()
-        
+
         for alteracao in alteracoes:
             # Buscar saldo anterior
-            cursor.execute('SELECT saldo_atual FROM contas WHERE id = ?', (alteracao['id'],))
+            cursor.execute('SELECT saldo_atual FROM contas WHERE id = ? AND user_id = ?', (alteracao['id'], user_id))
             saldo_anterior = cursor.fetchone()['saldo_atual']
-            
+
             # Atualizar saldo
-            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ?', 
-                         (alteracao['saldo_atual'], alteracao['id']))
-            
+            cursor.execute('UPDATE contas SET saldo_atual = ? WHERE id = ? AND user_id = ?',
+                         (alteracao['saldo_atual'], alteracao['id'], user_id))
+
             # Registrar no histórico
             cursor.execute('''
                 INSERT INTO historico_saldos (conta_id, saldo_anterior, saldo_novo, motivo)
@@ -1953,6 +1975,7 @@ def api_atualizar_saldos():
 
 @app.route('/api/change-password', methods=['POST'])
 @login_required
+@csrf_protect
 def api_change_password():
     dados = request.json
     senha_atual = dados.get('senha_atual')
@@ -1993,7 +2016,11 @@ def api_change_password():
 
 @app.route('/api/usuarios', methods=['GET', 'POST'])
 @login_required
+@csrf_protect
 def api_usuarios():
+    if session.get('user_id') != 'admin':
+        return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+
     if request.method == 'POST':
         dados = request.json
         username = dados.get('username')
@@ -2032,20 +2059,28 @@ def api_usuarios():
 
 @app.route('/api/usuarios/<int:id>', methods=['DELETE'])
 @login_required
+@csrf_protect
 def api_deletar_usuario(id):
+    if session.get('user_id') != 'admin':
+        return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('DELETE FROM usuarios WHERE id = ?', (id,))
-    
+
     return jsonify({'success': True})
 
 @app.route('/api/usuarios/<int:id>/toggle', methods=['POST'])
 @login_required
+@csrf_protect
 def api_toggle_usuario(id):
+    if session.get('user_id') != 'admin':
+        return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
+
     with get_db() as conn:
         cursor = conn.cursor()
         cursor.execute('UPDATE usuarios SET ativo = NOT ativo WHERE id = ?', (id,))
-    
+
     return jsonify({'success': True})
 
 # API de contas movida para routes/contas.py

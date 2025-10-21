@@ -1,9 +1,16 @@
+"""Rotas de orçamentos.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
+from utils.security import csrf_protect, login_required
 
 orcamentos_bp = Blueprint('orcamentos', __name__)
 
 @orcamentos_bp.route('/api/orcamentos', methods=['GET', 'POST'])
+@login_required
+@csrf_protect
 def api_orcamentos():
     if request.method == 'POST':
         dados = request.json
@@ -84,6 +91,8 @@ def api_orcamentos():
     return jsonify(orcamentos)
 
 @orcamentos_bp.route('/api/orcamentos/<int:id>', methods=['PUT', 'DELETE'])
+@login_required
+@csrf_protect
 def api_orcamento_individual(id):
     user_id = session.get('user_id')
     

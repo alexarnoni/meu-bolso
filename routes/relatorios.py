@@ -1,9 +1,15 @@
+"""Rotas de relatórios.
+
+Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token' com o valor de session['csrf_token']."""
+
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
+from utils.security import login_required
 
 relatorios_bp = Blueprint('relatorios', __name__)
 
 @relatorios_bp.route('/api/relatorios/resumo-periodo')
+@login_required
 def api_relatorio_resumo_periodo():
     data_inicio = request.args.get('data_inicio')
     data_fim = request.args.get('data_fim')
@@ -77,6 +83,7 @@ def api_relatorio_resumo_periodo():
     })
 
 @relatorios_bp.route('/api/relatorios/evolucao-mensal')
+@login_required
 def api_relatorio_evolucao_mensal():
     ano = request.args.get('ano', type=int)
     user_id = session.get('user_id')
@@ -111,6 +118,7 @@ def api_relatorio_evolucao_mensal():
     return jsonify(evolucao)
 
 @relatorios_bp.route('/api/relatorios/top-categorias')
+@login_required
 def api_relatorio_top_categorias():
     tipo = request.args.get('tipo', 'despesa')  # receita ou despesa
     limite = request.args.get('limite', 10, type=int)
