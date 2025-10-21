@@ -3,6 +3,9 @@ import sqlite3
 
 DB_PATH = 'financas.db'
 
+# TODO: Migrar para Postgres quando DATABASE_URL iniciar com "postgres",
+# substituindo sqlite3 por uma implementação baseada em SQLAlchemy/psycopg.
+
 
 @contextmanager
 def get_db():

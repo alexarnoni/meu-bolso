@@ -1,0 +1,18 @@
+import os
+from typing import List, Optional
+
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+def get_env(key: str, default: Optional[str] = None) -> Optional[str]:
+    return os.getenv(key, default)
+
+
+SECRET_KEY = get_env("SECRET_KEY", "dev-secret-key")
+FLASK_ENV = get_env("FLASK_ENV", "production")
+_raw_allowed_origins = get_env("ALLOWED_ORIGINS", "") or ""
+ALLOWED_ORIGINS: List[str] = [origin.strip() for origin in _raw_allowed_origins.split(",") if origin.strip()]
+SESSION_COOKIE_SECURE = (get_env("SESSION_COOKIE_SECURE", "true") or "").lower() in {"1", "true", "yes", "on"}
+DATABASE_URL = get_env("DATABASE_URL", "sqlite:///financas.db")
