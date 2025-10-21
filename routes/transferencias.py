@@ -1,5 +1,5 @@
 from flask import Blueprint, request, jsonify, session
-from models.database import get_db
+from db_core import get_db
 from datetime import datetime
 
 transferencias_bp = Blueprint('transferencias', __name__)

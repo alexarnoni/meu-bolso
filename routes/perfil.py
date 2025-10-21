@@ -1,20 +1,6 @@
 from flask import Blueprint, render_template_string, jsonify, session, redirect, url_for, request
-from contextlib import contextmanager
-import sqlite3
+from db_core import get_db
 from utils.security import hash_password, login_required, verify_password
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 perfil_bp = Blueprint('perfil', __name__)
 

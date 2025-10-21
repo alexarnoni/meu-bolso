@@ -1,23 +1,9 @@
 from flask import Blueprint, render_template_string, jsonify, session, redirect, url_for, request
-from contextlib import contextmanager
-import sqlite3
+from db_core import get_db
 from datetime import datetime, timedelta
 from functools import wraps
 import os
 import shutil
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
 
 admin_bp = Blueprint('admin', __name__)
 

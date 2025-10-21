@@ -1,19 +1,5 @@
 from flask import Blueprint, request, jsonify, session
-import sqlite3
-from contextlib import contextmanager
-
-@contextmanager
-def get_db():
-    conn = sqlite3.connect('financas.db')
-    conn.row_factory = sqlite3.Row
-    try:
-        yield conn
-        conn.commit()
-    except:
-        conn.rollback()
-        raise
-    finally:
-        conn.close()
+from db_core import get_db
 
 investimentos_bp = Blueprint('investimentos', __name__)
 
