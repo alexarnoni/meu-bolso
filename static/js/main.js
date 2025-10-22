@@ -532,545 +532,546 @@ async function carregarFormularioContas() {
     } catch (error) {
         console.error('Erro ao carregar formulário de contas:', error);
     }
+}
 
-    async function salvarSaldosContas() {
-        const res = await fetch('/api/contas');
-        const contas = await res.json();
+async function salvarSaldosContas() {
+    const res = await fetch('/api/contas');
+    const contas = await res.json();
 
-        const alteracoes = contas.map(conta => {
-            const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
-            return {
-                id: conta.id,
-                saldo_atual: novoSaldo
-            };
-        });
+    const alteracoes = contas.map(conta => {
+        const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
+        return {
+            id: conta.id,
+            saldo_atual: novoSaldo
+        };
+    });
 
-        const response = await fetch('/api/contas/saldos', {
-            method: 'POST',
+    const response = await fetch('/api/contas/saldos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ alteracoes })
+    });
+
+    if (response.ok) {
+        fecharModalContas();
+        carregarDados();
+    } else {
+        alert('Erro ao salvar saldos!');
+    }
+}
+
+function renderizarTransacoes(transacoes, containerId) {
+    const container = document.getElementById(containerId);
+
+    if (transacoes.length === 0) {
+        container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
+        return;
+    }
+
+    container.innerHTML = transacoes.map(t => `
+    <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'} fade-in hover:shadow-md transition-shadow">
+        <div class="flex-1">
+            <div class="flex items-center gap-2 mb-1">
+                <span class="font-semibold text-slate-800">${t.descricao}</span>
+                <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full">${t.categoria}</span>
+                <span class="text-xs px-2 py-1 rounded-full text-white" style="background-color: ${t.conta_cor || '#6B7280'}">${t.conta_nome || 'N/A'}</span>
+                ${t.is_parcelamento ? `<span class="text-xs px-2 py-1 bg-blue-200 text-blue-700 rounded-full">📅 ${t.parcela_atual}/${t.total_parcelas}</span>` : ''}
+            </div>
+            <p class="text-sm text-slate-600">📅 ${t.mes}/${t.ano}</p>
+        </div>
+        <div class="flex items-center gap-2">
+            <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'} text-lg">
+                ${formatarMoeda(t.valor)}
+            </span>
+            <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
+                ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
+            </button>
+            <button onclick="editarTransacao(${t.id})" class="px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition-colors text-sm font-medium">
+                ✏️
+            </button>
+            <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
+                🗑️
+            </button>
+        </div>
+    </div>
+`).join('');
+}
+
+async function togglePago(id) {
+    await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
+    carregarDados();
+    atualizarResumo();
+}
+
+async function deletarTransacao(id) {
+    if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
+        await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
+        carregarDados();
+        atualizarResumo();
+    }
+}
+
+async function editarTransacao(id) {
+    // Buscar dados da transação
+    const mes = document.getElementById('mesSelect').value;
+    const ano = document.getElementById('anoSelect').value;
+    const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
+
+    const res = await fetch(url);
+    const data = await res.json(); // data é um array de transações
+    const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
+
+    if (!transacao) {
+        alert('Transação não encontrada!');
+        return;
+    }
+
+    // Preencher modal
+    document.getElementById('editTransacaoId').value = transacao.id;
+    document.getElementById('editTipo').value = transacao.tipo;
+    document.getElementById('editDescricao').value = transacao.descricao;
+    document.getElementById('editValor').value = transacao.valor;
+    document.getElementById('editCategoria').value = transacao.categoria;
+    document.getElementById('editConta').value = transacao.conta_id;
+    document.getElementById('editMes').value = transacao.mes;
+    document.getElementById('editAno').value = transacao.ano;
+    document.getElementById('editPago').checked = transacao.pago;
+
+    // Abrir modal
+    document.getElementById('modalEditarTransacao').classList.remove('hidden');
+}
+
+function fecharModalEditar() {
+    document.getElementById('modalEditarTransacao').classList.add('hidden');
+}
+
+async function salvarEdicaoTransacao() {
+    const id = document.getElementById('editTransacaoId').value;
+    const dados = {
+        descricao: document.getElementById('editDescricao').value,
+        valor: parseFloat(document.getElementById('editValor').value),
+        categoria: document.getElementById('editCategoria').value,
+        conta_id: parseInt(document.getElementById('editConta').value),
+        mes: parseInt(document.getElementById('editMes').value),
+        ano: parseInt(document.getElementById('editAno').value),
+        pago: document.getElementById('editPago').checked
+    };
+
+    // Validações
+    if (!dados.descricao || !dados.categoria) {
+        alert('Preencha todos os campos obrigatórios!');
+        return;
+    }
+
+    if (dados.valor <= 0) {
+        alert('Valor deve ser maior que zero!');
+        return;
+    }
+
+    try {
+        const res = await fetch(`/api/transacoes/${id}`, {
+            method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ alteracoes })
+            body: JSON.stringify(dados)
         });
 
-        if (response.ok) {
-            fecharModalContas();
+        const result = await res.json();
+
+        if (result.success) {
+            fecharModalEditar();
             carregarDados();
+            atualizarResumo();
+            alert('✅ Transação atualizada com sucesso!');
         } else {
-            alert('Erro ao salvar saldos!');
+            alert('❌ Erro: ' + result.error);
+        }
+    } catch (error) {
+        alert('❌ Erro ao atualizar transação!');
+    }
+}
+
+async function adicionarCategoria() {
+    const nome = document.getElementById('novaCategoria').value.trim();
+    if (!nome) {
+        alert('Digite o nome da categoria!');
+        return;
+    }
+
+    const res = await fetch('/api/categorias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nome })
+    });
+
+    if (res.ok) {
+        document.getElementById('novaCategoria').value = '';
+        carregarDados();
+        atualizarResumo();
+    } else {
+        alert('Erro ao adicionar categoria. Ela já existe?');
+    }
+}
+
+function limparFiltros() {
+    document.getElementById('mesSelect').value = '';
+    document.getElementById('anoSelect').value = '2025';
+    carregarDados();
+}
+
+function formatarMoeda(valor) {
+    return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+
+async function logout() {
+    if (confirm('Tem certeza que deseja sair?')) {
+        await fetch('/logout', { method: 'POST' });
+        window.location.href = '/login';
+    }
+}
+
+// Funções do modal de senha
+function abrirModalSenha() {
+    document.getElementById('modalSenha').classList.remove('hidden');
+    document.getElementById('formSenha').reset();
+    document.getElementById('erroSenha').classList.add('hidden');
+    document.getElementById('sucessoSenha').classList.add('hidden');
+}
+
+function fecharModalSenha() {
+    document.getElementById('modalSenha').classList.add('hidden');
+}
+
+function selecionarCor(cor) {
+    document.getElementById('corConta').value = cor;
+    // Remover seleção anterior
+    document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
+        btn.classList.remove('ring-4', 'ring-offset-2');
+    });
+    // Adicionar seleção atual
+    event.target.classList.add('ring-4', 'ring-offset-2');
+}
+
+// Toggle entre campos de conta corrente e cartão
+function toggleTipoConta() {
+    const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+    const camposCorrente = document.getElementById('camposCorrente');
+    const camposCartao = document.getElementById('camposCartao');
+
+    if (tipoSelecionado === 'corrente') {
+        camposCorrente.classList.remove('hidden');
+        camposCartao.classList.add('hidden');
+    } else {
+        camposCorrente.classList.add('hidden');
+        camposCartao.classList.remove('hidden');
+    }
+}
+
+async function criarConta() {
+    const nome = document.getElementById('nomeConta').value.trim();
+    const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
+    const cor = document.getElementById('corConta').value;
+
+    let dados = { nome, tipo_conta: tipoSelecionado, cor };
+
+    if (tipoSelecionado === 'corrente') {
+        const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+        dados.saldo_atual = parseFloat(saldoStr) || 0;
+    } else {
+        const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
+        dados.limite_total = parseFloat(limiteStr) || 0;
+        dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
+        dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
+
+        if (dados.limite_total <= 0) {
+            document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
+            document.getElementById('erroConta').classList.remove('hidden');
+            return;
         }
     }
 
-    function renderizarTransacoes(transacoes, containerId) {
-        const container = document.getElementById(containerId);
+    if (!nome) {
+        document.getElementById('erroConta').textContent = 'Nome é obrigatório';
+        document.getElementById('erroConta').classList.remove('hidden');
+        return;
+    }
 
-        if (transacoes.length === 0) {
-            container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
-            return;
+    try {
+        console.log('Enviando dados:', dados);
+
+        const response = await fetch('/api/contas', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(dados)
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            document.getElementById('sucessoConta').textContent = result.message;
+            document.getElementById('sucessoConta').classList.remove('hidden');
+            document.getElementById('formConta').reset();
+            toggleTipoConta(); // Reset visual
+            carregarContas();
+            carregarDados();
+            atualizarResumo();
+            setTimeout(() => {
+                document.getElementById('sucessoConta').classList.add('hidden');
+            }, 3000);
+        } else {
+            document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
+            document.getElementById('erroConta').classList.remove('hidden');
         }
+    } catch (error) {
+        console.error('Erro na requisição:', error);
+        document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
+        document.getElementById('erroConta').classList.remove('hidden');
+    }
+}
 
-        container.innerHTML = transacoes.map(t => `
-        <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'} fade-in hover:shadow-md transition-shadow">
-            <div class="flex-1">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="font-semibold text-slate-800">${t.descricao}</span>
-                    <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full">${t.categoria}</span>
-                    <span class="text-xs px-2 py-1 rounded-full text-white" style="background-color: ${t.conta_cor || '#6B7280'}">${t.conta_nome || 'N/A'}</span>
-                    ${t.is_parcelamento ? `<span class="text-xs px-2 py-1 bg-blue-200 text-blue-700 rounded-full">📅 ${t.parcela_atual}/${t.total_parcelas}</span>` : ''}
-                </div>
-                <p class="text-sm text-slate-600">📅 ${t.mes}/${t.ano}</p>
+async function editarConta(id) {
+    console.log('Editar conta:', id);
+
+    // Buscar dados da conta
+    try {
+        const response = await fetch('/api/contas');
+        const contas = await response.json();
+        const conta = contas.find(c => c.id === id);
+
+        if (conta) {
+            // Preencher formulário com dados da conta
+            document.getElementById('nomeConta').value = conta.nome;
+            document.getElementById('saldoInicial').value = conta.saldo_atual;
+            document.getElementById('corConta').value = conta.cor;
+
+            // Remover event listener anterior e adicionar novo
+            const form = document.getElementById('formConta');
+            const newForm = form.cloneNode(true);
+            form.parentNode.replaceChild(newForm, form);
+
+            // Adicionar event listener para atualização
+            newForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                await atualizarConta(id);
+            });
+
+            // Atualizar botão
+            const btnCriar = newForm.querySelector('button[type="submit"]');
+            btnCriar.textContent = 'Atualizar Conta';
+
+            // Scroll para o formulário
+            document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
+        }
+    } catch (error) {
+        console.error('Erro ao buscar dados da conta:', error);
+    }
+}
+
+async function atualizarConta(id) {
+    const nome = document.getElementById('nomeConta').value.trim();
+    const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
+    const saldo = parseFloat(saldoStr) || 0;
+    const cor = document.getElementById('corConta').value;
+
+    try {
+        const response = await fetch(`/api/contas/${id}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ nome, saldo_atual: saldo, cor })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            // Resetar formulário e voltar ao modo de criação
+            resetarFormularioContas();
+
+            // Recarregar contas
+            carregarContas(); // Atualizar lista no modal
+            carregarDados(); // Atualizar resumo e dropdown de transações
+            atualizarResumo();
+        } else {
+            alert('Erro ao atualizar conta: ' + result.error);
+        }
+    } catch (error) {
+        console.error('Erro ao atualizar conta:', error);
+        alert('Erro ao atualizar conta');
+    }
+}
+
+function resetarFormularioContas() {
+    // Resetar formulário
+    document.getElementById('formConta').reset();
+
+    // Restaurar event listener original
+    const form = document.getElementById('formConta');
+    const newForm = form.cloneNode(true);
+    form.parentNode.replaceChild(newForm, form);
+
+    // Adicionar event listener para criação
+    newForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        await criarConta();
+    });
+
+    // Restaurar botão
+    const btnCriar = newForm.querySelector('button[type="submit"]');
+    btnCriar.textContent = 'Adicionar Conta';
+
+    // Limpar mensagens de erro/sucesso
+    document.getElementById('erroConta').classList.add('hidden');
+    document.getElementById('sucessoConta').classList.add('hidden');
+}
+
+async function deletarConta(id) {
+    if (confirm('Tem certeza que deseja deletar esta conta?')) {
+        try {
+            await fetch(`/api/contas/${id}`, { method: 'DELETE' });
+            carregarContas(); // Atualizar lista no modal
+            carregarDados(); // Atualizar resumo e dropdown de transações
+            atualizarResumo();
+        } catch (error) {
+            alert('Erro ao deletar conta');
+        }
+    }
+}
+
+async function carregarUsuarios() {
+    try {
+        const response = await fetch('/api/usuarios');
+        const usuarios = await response.json();
+
+        const container = document.getElementById('listaUsuarios');
+        container.innerHTML = usuarios.map(user => `
+        <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
+            <div>
+                <span class="font-semibold text-slate-800">${user.username}</span>
+                <span class="text-sm text-slate-600 ml-2">${user.ativo ? '✅ Ativo' : '❌ Inativo'}</span>
             </div>
-            <div class="flex items-center gap-2">
-                <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'} text-lg">
-                    ${formatarMoeda(t.valor)}
-                </span>
-                <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
-                    ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
+            <div class="flex gap-2">
+                <button onclick="toggleUsuario(${user.id})" class="px-3 py-1 ${user.ativo ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded text-sm">
+                    ${user.ativo ? 'Desativar' : 'Ativar'}
                 </button>
-                <button onclick="editarTransacao(${t.id})" class="px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition-colors text-sm font-medium">
-                    ✏️
-                </button>
-                <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
+                <button onclick="deletarUsuario(${user.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
                     🗑️
                 </button>
             </div>
         </div>
     `).join('');
+    } catch (error) {
+        console.error('Erro ao carregar usuários:', error);
+    }
+}
+
+async function criarUsuario() {
+    const username = document.getElementById('novoUsername').value.trim();
+    const senha = document.getElementById('novaSenhaUsuario').value;
+
+    if (!username || !senha) {
+        document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
+        document.getElementById('erroUsuario').classList.remove('hidden');
+        return;
     }
 
-    async function togglePago(id) {
-        await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
-        carregarDados();
-        atualizarResumo();
-    }
-
-    async function deletarTransacao(id) {
-        if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
-            await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
-            carregarDados();
-            atualizarResumo();
-        }
-    }
-
-    async function editarTransacao(id) {
-        // Buscar dados da transação
-        const mes = document.getElementById('mesSelect').value;
-        const ano = document.getElementById('anoSelect').value;
-        const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
-
-        const res = await fetch(url);
-        const data = await res.json(); // data é um array de transações
-        const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
-
-        if (!transacao) {
-            alert('Transação não encontrada!');
-            return;
-        }
-
-        // Preencher modal
-        document.getElementById('editTransacaoId').value = transacao.id;
-        document.getElementById('editTipo').value = transacao.tipo;
-        document.getElementById('editDescricao').value = transacao.descricao;
-        document.getElementById('editValor').value = transacao.valor;
-        document.getElementById('editCategoria').value = transacao.categoria;
-        document.getElementById('editConta').value = transacao.conta_id;
-        document.getElementById('editMes').value = transacao.mes;
-        document.getElementById('editAno').value = transacao.ano;
-        document.getElementById('editPago').checked = transacao.pago;
-
-        // Abrir modal
-        document.getElementById('modalEditarTransacao').classList.remove('hidden');
-    }
-
-    function fecharModalEditar() {
-        document.getElementById('modalEditarTransacao').classList.add('hidden');
-    }
-
-    async function salvarEdicaoTransacao() {
-        const id = document.getElementById('editTransacaoId').value;
-        const dados = {
-            descricao: document.getElementById('editDescricao').value,
-            valor: parseFloat(document.getElementById('editValor').value),
-            categoria: document.getElementById('editCategoria').value,
-            conta_id: parseInt(document.getElementById('editConta').value),
-            mes: parseInt(document.getElementById('editMes').value),
-            ano: parseInt(document.getElementById('editAno').value),
-            pago: document.getElementById('editPago').checked
-        };
-
-        // Validações
-        if (!dados.descricao || !dados.categoria) {
-            alert('Preencha todos os campos obrigatórios!');
-            return;
-        }
-
-        if (dados.valor <= 0) {
-            alert('Valor deve ser maior que zero!');
-            return;
-        }
-
-        try {
-            const res = await fetch(`/api/transacoes/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dados)
-            });
-
-            const result = await res.json();
-
-            if (result.success) {
-                fecharModalEditar();
-                carregarDados();
-                atualizarResumo();
-                alert('✅ Transação atualizada com sucesso!');
-            } else {
-                alert('❌ Erro: ' + result.error);
-            }
-        } catch (error) {
-            alert('❌ Erro ao atualizar transação!');
-        }
-    }
-
-    async function adicionarCategoria() {
-        const nome = document.getElementById('novaCategoria').value.trim();
-        if (!nome) {
-            alert('Digite o nome da categoria!');
-            return;
-        }
-
-        const res = await fetch('/api/categorias', {
+    try {
+        const response = await fetch('/api/usuarios', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nome })
+            body: JSON.stringify({ username, senha })
         });
 
-        if (res.ok) {
-            document.getElementById('novaCategoria').value = '';
-            carregarDados();
-            atualizarResumo();
+        const result = await response.json();
+
+        if (result.success) {
+            document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
+            document.getElementById('sucessoUsuario').classList.remove('hidden');
+            document.getElementById('formUsuario').reset();
+            carregarUsuarios();
         } else {
-            alert('Erro ao adicionar categoria. Ela já existe?');
-        }
-    }
-
-    function limparFiltros() {
-        document.getElementById('mesSelect').value = '';
-        document.getElementById('anoSelect').value = '2025';
-        carregarDados();
-    }
-
-    function formatarMoeda(valor) {
-        return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    }
-
-    async function logout() {
-        if (confirm('Tem certeza que deseja sair?')) {
-            await fetch('/logout', { method: 'POST' });
-            window.location.href = '/login';
-        }
-    }
-
-    // Funções do modal de senha
-    function abrirModalSenha() {
-        document.getElementById('modalSenha').classList.remove('hidden');
-        document.getElementById('formSenha').reset();
-        document.getElementById('erroSenha').classList.add('hidden');
-        document.getElementById('sucessoSenha').classList.add('hidden');
-    }
-
-    function fecharModalSenha() {
-        document.getElementById('modalSenha').classList.add('hidden');
-    }
-
-    function selecionarCor(cor) {
-        document.getElementById('corConta').value = cor;
-        // Remover seleção anterior
-        document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
-            btn.classList.remove('ring-4', 'ring-offset-2');
-        });
-        // Adicionar seleção atual
-        event.target.classList.add('ring-4', 'ring-offset-2');
-    }
-
-    // Toggle entre campos de conta corrente e cartão
-    function toggleTipoConta() {
-        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-        const camposCorrente = document.getElementById('camposCorrente');
-        const camposCartao = document.getElementById('camposCartao');
-
-        if (tipoSelecionado === 'corrente') {
-            camposCorrente.classList.remove('hidden');
-            camposCartao.classList.add('hidden');
-        } else {
-            camposCorrente.classList.add('hidden');
-            camposCartao.classList.remove('hidden');
-        }
-    }
-
-    async function criarConta() {
-        const nome = document.getElementById('nomeConta').value.trim();
-        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-        const cor = document.getElementById('corConta').value;
-
-        let dados = { nome, tipo_conta: tipoSelecionado, cor };
-
-        if (tipoSelecionado === 'corrente') {
-            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-            dados.saldo_atual = parseFloat(saldoStr) || 0;
-        } else {
-            const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
-            dados.limite_total = parseFloat(limiteStr) || 0;
-            dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
-            dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
-
-            if (dados.limite_total <= 0) {
-                document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
-                document.getElementById('erroConta').classList.remove('hidden');
-                return;
-            }
-        }
-
-        if (!nome) {
-            document.getElementById('erroConta').textContent = 'Nome é obrigatório';
-            document.getElementById('erroConta').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            console.log('Enviando dados:', dados);
-
-            const response = await fetch('/api/contas', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dados)
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoConta').textContent = result.message;
-                document.getElementById('sucessoConta').classList.remove('hidden');
-                document.getElementById('formConta').reset();
-                toggleTipoConta(); // Reset visual
-                carregarContas();
-                carregarDados();
-                atualizarResumo();
-                setTimeout(() => {
-                    document.getElementById('sucessoConta').classList.add('hidden');
-                }, 3000);
-            } else {
-                document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
-                document.getElementById('erroConta').classList.remove('hidden');
-            }
-        } catch (error) {
-            console.error('Erro na requisição:', error);
-            document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
-            document.getElementById('erroConta').classList.remove('hidden');
-        }
-    }
-
-    async function editarConta(id) {
-        console.log('Editar conta:', id);
-
-        // Buscar dados da conta
-        try {
-            const response = await fetch('/api/contas');
-            const contas = await response.json();
-            const conta = contas.find(c => c.id === id);
-
-            if (conta) {
-                // Preencher formulário com dados da conta
-                document.getElementById('nomeConta').value = conta.nome;
-                document.getElementById('saldoInicial').value = conta.saldo_atual;
-                document.getElementById('corConta').value = conta.cor;
-
-                // Remover event listener anterior e adicionar novo
-                const form = document.getElementById('formConta');
-                const newForm = form.cloneNode(true);
-                form.parentNode.replaceChild(newForm, form);
-
-                // Adicionar event listener para atualização
-                newForm.addEventListener('submit', async (e) => {
-                    e.preventDefault();
-                    await atualizarConta(id);
-                });
-
-                // Atualizar botão
-                const btnCriar = newForm.querySelector('button[type="submit"]');
-                btnCriar.textContent = 'Atualizar Conta';
-
-                // Scroll para o formulário
-                document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
-            }
-        } catch (error) {
-            console.error('Erro ao buscar dados da conta:', error);
-        }
-    }
-
-    async function atualizarConta(id) {
-        const nome = document.getElementById('nomeConta').value.trim();
-        const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-        const saldo = parseFloat(saldoStr) || 0;
-        const cor = document.getElementById('corConta').value;
-
-        try {
-            const response = await fetch(`/api/contas/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ nome, saldo_atual: saldo, cor })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                // Resetar formulário e voltar ao modo de criação
-                resetarFormularioContas();
-
-                // Recarregar contas
-                carregarContas(); // Atualizar lista no modal
-                carregarDados(); // Atualizar resumo e dropdown de transações
-                atualizarResumo();
-            } else {
-                alert('Erro ao atualizar conta: ' + result.error);
-            }
-        } catch (error) {
-            console.error('Erro ao atualizar conta:', error);
-            alert('Erro ao atualizar conta');
-        }
-    }
-
-    function resetarFormularioContas() {
-        // Resetar formulário
-        document.getElementById('formConta').reset();
-
-        // Restaurar event listener original
-        const form = document.getElementById('formConta');
-        const newForm = form.cloneNode(true);
-        form.parentNode.replaceChild(newForm, form);
-
-        // Adicionar event listener para criação
-        newForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await criarConta();
-        });
-
-        // Restaurar botão
-        const btnCriar = newForm.querySelector('button[type="submit"]');
-        btnCriar.textContent = 'Adicionar Conta';
-
-        // Limpar mensagens de erro/sucesso
-        document.getElementById('erroConta').classList.add('hidden');
-        document.getElementById('sucessoConta').classList.add('hidden');
-    }
-
-    async function deletarConta(id) {
-        if (confirm('Tem certeza que deseja deletar esta conta?')) {
-            try {
-                await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-                carregarContas(); // Atualizar lista no modal
-                carregarDados(); // Atualizar resumo e dropdown de transações
-                atualizarResumo();
-            } catch (error) {
-                alert('Erro ao deletar conta');
-            }
-        }
-    }
-
-    async function carregarUsuarios() {
-        try {
-            const response = await fetch('/api/usuarios');
-            const usuarios = await response.json();
-
-            const container = document.getElementById('listaUsuarios');
-            container.innerHTML = usuarios.map(user => `
-            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                <div>
-                    <span class="font-semibold text-slate-800">${user.username}</span>
-                    <span class="text-sm text-slate-600 ml-2">${user.ativo ? '✅ Ativo' : '❌ Inativo'}</span>
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="toggleUsuario(${user.id})" class="px-3 py-1 ${user.ativo ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded text-sm">
-                        ${user.ativo ? 'Desativar' : 'Ativar'}
-                    </button>
-                    <button onclick="deletarUsuario(${user.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                        🗑️
-                    </button>
-                </div>
-            </div>
-        `).join('');
-        } catch (error) {
-            console.error('Erro ao carregar usuários:', error);
-        }
-    }
-
-    async function criarUsuario() {
-        const username = document.getElementById('novoUsername').value.trim();
-        const senha = document.getElementById('novaSenhaUsuario').value;
-
-        if (!username || !senha) {
-            document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
-            document.getElementById('erroUsuario').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            const response = await fetch('/api/usuarios', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, senha })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
-                document.getElementById('sucessoUsuario').classList.remove('hidden');
-                document.getElementById('formUsuario').reset();
-                carregarUsuarios();
-            } else {
-                document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
-                document.getElementById('erroUsuario').classList.remove('hidden');
-            }
-        } catch (error) {
-            document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
+            document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
             document.getElementById('erroUsuario').classList.remove('hidden');
         }
+    } catch (error) {
+        document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
+        document.getElementById('erroUsuario').classList.remove('hidden');
     }
+}
 
-    async function toggleUsuario(id) {
+async function toggleUsuario(id) {
+    try {
+        await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
+        carregarUsuarios();
+    } catch (error) {
+        alert('Erro ao alterar status do usuário');
+    }
+}
+
+async function deletarUsuario(id) {
+    if (confirm('Tem certeza que deseja deletar este usuário?')) {
         try {
-            await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
+            await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
             carregarUsuarios();
         } catch (error) {
-            alert('Erro ao alterar status do usuário');
+            alert('Erro ao deletar usuário');
         }
     }
+}
 
-    async function deletarUsuario(id) {
-        if (confirm('Tem certeza que deseja deletar este usuário?')) {
-            try {
-                await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
-                carregarUsuarios();
-            } catch (error) {
-                alert('Erro ao deletar usuário');
-            }
-        }
+async function alterarSenha() {
+    const senhaAtual = document.getElementById('senhaAtual').value;
+    const novaSenha = document.getElementById('novaSenha').value;
+    const confirmarSenha = document.getElementById('confirmarSenha').value;
+
+    // Limpar mensagens anteriores
+    document.getElementById('erroSenha').classList.add('hidden');
+    document.getElementById('sucessoSenha').classList.add('hidden');
+
+    if (!senhaAtual || !novaSenha || !confirmarSenha) {
+        document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
+        document.getElementById('erroSenha').classList.remove('hidden');
+        return;
     }
 
-    async function alterarSenha() {
-        const senhaAtual = document.getElementById('senhaAtual').value;
-        const novaSenha = document.getElementById('novaSenha').value;
-        const confirmarSenha = document.getElementById('confirmarSenha').value;
-
-        // Limpar mensagens anteriores
-        document.getElementById('erroSenha').classList.add('hidden');
-        document.getElementById('sucessoSenha').classList.add('hidden');
-
-        if (!senhaAtual || !novaSenha || !confirmarSenha) {
-            document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        if (novaSenha !== confirmarSenha) {
-            document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        if (novaSenha.length < 6) {
-            document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            const response = await fetch('/api/change-password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    senha_atual: senhaAtual,
-                    nova_senha: novaSenha,
-                    confirmar_senha: confirmarSenha
-                })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoSenha').textContent = result.message;
-                document.getElementById('sucessoSenha').classList.remove('hidden');
-                document.getElementById('formSenha').reset();
-                setTimeout(() => {
-                    fecharModalSenha();
-                }, 2000);
-            } else {
-                document.getElementById('erroSenha').textContent = result.error;
-                document.getElementById('erroSenha').classList.remove('hidden');
-            }
-        } catch (error) {
-            document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
-            document.getElementById('erroSenha').classList.remove('hidden');
-        }
+    if (novaSenha !== confirmarSenha) {
+        document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
+        document.getElementById('erroSenha').classList.remove('hidden');
+        return;
     }
+
+    if (novaSenha.length < 6) {
+        document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
+        document.getElementById('erroSenha').classList.remove('hidden');
+        return;
+    }
+
+    try {
+        const response = await fetch('/api/change-password', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                senha_atual: senhaAtual,
+                nova_senha: novaSenha,
+                confirmar_senha: confirmarSenha
+            })
+        });
+
+        const result = await response.json();
+
+        if (result.success) {
+            document.getElementById('sucessoSenha').textContent = result.message;
+            document.getElementById('sucessoSenha').classList.remove('hidden');
+            document.getElementById('formSenha').reset();
+            setTimeout(() => {
+                fecharModalSenha();
+            }, 2000);
+        } else {
+            document.getElementById('erroSenha').textContent = result.error;
+            document.getElementById('erroSenha').classList.remove('hidden');
+        }
+    } catch (error) {
+        document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
+        document.getElementById('erroSenha').classList.remove('hidden');
+    }
+}
 
     // Submeter formulário
     document.getElementById('formTransacao').addEventListener('submit', async (e) => {
