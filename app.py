@@ -10,7 +10,8 @@ import secrets # Para gerar tokens CSRF
 
 # Importar o novo db_core (que usa psycopg2)
 # init_db_app é a antiga 'init_app' de db_core
-from db_core import get_db, close_db, init_app as init_db_app
+from db_core import get_db, close_db, init_app as init_db_app, get_db_type
+import sqlite3
 
 # Importar blueprints (sem mudanças aqui)
 from routes.graficos import graficos_bp
@@ -141,266 +142,256 @@ def healthz():
 
 # === FUNÇÕES DE BANCO (ADAPTADAS PARA POSTGRESQL) ===
 
+def get_placeholder():
+    return '?' if get_db_type() == 'sqlite' else '%s'
+
 def criar_dados_padrao_usuario(username, conn=None):
-    """Cria categorias e conta padrão para novo usuário no PostgreSQL"""
+    """Cria categorias e conta padrão para novo usuário"""
     app.logger.info(f"Criando dados padrão para o usuário: {username}")
-    
-    # Garante que temos uma conexão
+
     created_internally = False
     if conn is None:
         conn = get_db()
-        created_internally = True # Indica que precisamos commitar
+        created_internally = True
 
     try:
         cursor = conn.cursor()
+        placeholder = get_placeholder()
 
-        # Categorias padrão (usando %s para placeholders)
         categorias_padrao = [
             'PIX', 'Parcelamento', 'Serviço', 'Variável', 'Receita', 'Imprevisto',
             'Alimentação', 'Transporte', 'Moradia', 'Lazer', 'Saúde', 'Educação'
         ]
-        # ON CONFLICT previne duplicatas
-        sql_cat = "INSERT INTO categorias (nome, user_id) VALUES (%s, %s) ON CONFLICT (nome, user_id) DO NOTHING"
-        for categoria in categorias_padrao:
-            cursor.execute(sql_cat, (categoria, username))
-        app.logger.info(f"Categorias padrão inseridas/ignoradas para {username}")
+        sql_cat = f"INSERT INTO categorias (nome, user_id) VALUES ({placeholder}, {placeholder})"
+        if get_db_type() == 'postgres':
+            sql_cat += " ON CONFLICT (nome, user_id) DO NOTHING"
 
-        # Contas padrão (usando %s)
+        for categoria in categorias_padrao:
+            try:
+                cursor.execute(sql_cat, (categoria, username))
+            except (psycopg2.IntegrityError, sqlite3.IntegrityError):
+                pass  # Ignora se já existir
+
         contas_padrao = [
             ('Santander', 0.0, '#EC0000', 'corrente'),
             ('Nubank', 0.0, '#8A05BE', 'corrente'),
             ('Mercado Pago', 0.0, '#00B1EA', 'corrente'),
             ('Inter', 0.0, '#FF8C00', 'corrente')
         ]
-        sql_conta = """
+        sql_conta = f"""
             INSERT INTO contas (nome, saldo_atual, cor, user_id, tipo_conta)
-            VALUES (%s, %s, %s, %s, %s)
-            ON CONFLICT (nome, user_id) DO NOTHING
+            VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder}, {placeholder})
         """
+        if get_db_type() == 'postgres':
+            sql_conta += " ON CONFLICT (nome, user_id) DO NOTHING"
+
         for nome, saldo, cor, tipo in contas_padrao:
-            cursor.execute(sql_conta, (nome, saldo, cor, username, tipo))
-        app.logger.info(f"Contas padrão inseridas/ignoradas para {username}")
+            try:
+                cursor.execute(sql_conta, (nome, saldo, cor, username, tipo))
+            except (psycopg2.IntegrityError, sqlite3.IntegrityError):
+                pass
 
         cursor.close()
         if created_internally:
-            conn.commit() # Commit apenas se a conexão foi aberta aqui
-            app.logger.info(f"Commit dos dados padrão para {username}")
+            conn.commit()
 
     except Exception as e:
         app.logger.error(f"Erro ao criar dados padrão para {username}: {e}")
         if created_internally:
-            conn.rollback() # Rollback em caso de erro
-        # Não re-lança o erro para não quebrar o registro do usuário
+            conn.rollback()
         
 def init_db():
-    """
-    Inicializa o esquema do banco de dados PostgreSQL.
-    CRIA AS TABELAS SE NÃO EXISTIREM.
-    """
-    app.logger.info("Verificando/Inicializando esquema do banco de dados PostgreSQL...")
-    try:
-        conn = get_db() # Pega a conexão
-        cursor = conn.cursor()
-
-        # Tabela de usuários (DEVE SER CRIADA PRIMEIRO)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS usuarios (
-                id SERIAL PRIMARY KEY,
-                username TEXT UNIQUE NOT NULL,
-                email TEXT,
-                password_hash TEXT NOT NULL,
-                salt TEXT DEFAULT '', 
-                ativo BOOLEAN NOT NULL DEFAULT TRUE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                ultimo_login TIMESTAMP WITH TIME ZONE
-            );
-        ''')
-        app.logger.info("Tabela 'usuarios' verificada/criada.")
-
-        # Tabela de contas (com Foreign Key para usuarios)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS contas (
-                id SERIAL PRIMARY KEY,
-                nome TEXT NOT NULL,
-                saldo_atual REAL NOT NULL DEFAULT 0.0,
-                cor TEXT NOT NULL DEFAULT '#3B82F6',
-                ativo BOOLEAN NOT NULL DEFAULT TRUE,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                tipo_conta TEXT NOT NULL DEFAULT 'corrente' CHECK(tipo_conta IN ('corrente', 'cartao')),
-                limite_total REAL,
-                dia_fechamento INTEGER,
-                dia_vencimento INTEGER,
-                UNIQUE(nome, user_id)
-            );
-        ''')
-        app.logger.info("Tabela 'contas' verificada/criada.")
-
-        # Tabela de categorias (com Foreign Key para usuarios)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS categorias (
-                id SERIAL PRIMARY KEY,
-                nome TEXT NOT NULL,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(nome, user_id)
-            );
-        ''')
-        app.logger.info("Tabela 'categorias' verificada/criada.")
-
-        # Tabela de transações (com Foreign Keys)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS transacoes (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                tipo TEXT NOT NULL CHECK(tipo IN ('receita', 'despesa', 'transferencia_saida', 'transferencia_entrada', 'pagamento_fatura')),
-                descricao TEXT NOT NULL,
-                valor REAL NOT NULL,
-                categoria TEXT, 
-                conta_id INTEGER NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
-                conta_destino_id INTEGER REFERENCES contas(id) ON DELETE SET NULL,
-                mes INTEGER NOT NULL,
-                ano INTEGER NOT NULL,
-                pago BOOLEAN NOT NULL DEFAULT FALSE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                is_parcelamento BOOLEAN NOT NULL DEFAULT FALSE,
-                parcela_atual INTEGER,
-                total_parcelas INTEGER,
-                parcela_id UUID, 
-                valor_original REAL 
-            );
-        ''')
-        app.logger.info("Tabela 'transacoes' verificada/criada.")
-        
-        # Tabela de metas
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS metas (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                nome TEXT NOT NULL,
-                valor_alvo REAL NOT NULL,
-                valor_atual REAL DEFAULT 0.0,
-                data_limite DATE NOT NULL,
-                categoria TEXT DEFAULT 'geral',
-                descricao TEXT,
-                ativa BOOLEAN DEFAULT TRUE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        ''')
-        app.logger.info("Tabela 'metas' verificada/criada.")
-
-        # Tabela de investimentos
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS investimentos (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                nome TEXT NOT NULL,
-                tipo TEXT NOT NULL CHECK(tipo IN ('renda_fixa', 'acoes', 'fundos', 'cripto')),
-                valor_investido REAL NOT NULL,
-                valor_atual REAL NOT NULL,
-                data_investimento DATE NOT NULL,
-                instituicao TEXT,
-                observacoes TEXT,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        ''')
-        app.logger.info("Tabela 'investimentos' verificada/criada.")
-
-        # Tabela de orcamentos
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS orcamentos (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                categoria TEXT NOT NULL, 
-                limite_mensal REAL NOT NULL,
-                mes INTEGER NOT NULL,
-                ano INTEGER NOT NULL,
-                ativo BOOLEAN DEFAULT TRUE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-                UNIQUE(user_id, categoria, mes, ano)
-            );
-        ''')
-        app.logger.info("Tabela 'orcamentos' verificada/criada.")
-        
-        # Tabela de transferencias (se não for modelada em transacoes)
-        # A sua estrutura de transacoes parece já cobrir isso.
-        
-        # Tabela de temas (se usar)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS temas (
-                id SERIAL PRIMARY KEY,
-                user_id TEXT NOT NULL REFERENCES usuarios (username) ON DELETE CASCADE,
-                nome TEXT NOT NULL,
-                cores TEXT NOT NULL,
-                ativo BOOLEAN DEFAULT TRUE,
-                criado_em TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        ''')
-        app.logger.info("Tabela 'temas' verificada/criada.")
-        
-        # Tabela de historico_saldos (para auditoria)
-        cursor.execute('''
-            CREATE TABLE IF NOT EXISTS historico_saldos (
-                id SERIAL PRIMARY KEY,
-                conta_id INTEGER NOT NULL REFERENCES contas(id) ON DELETE CASCADE,
-                saldo_anterior REAL NOT NULL,
-                saldo_novo REAL NOT NULL,
-                motivo TEXT NOT NULL,
-                data_alteracao TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
-            );
-        ''')
-        app.logger.info("Tabela 'historico_saldos' verificada/criada.")
-
-        # Índices (PostgreSQL)
-        cursor.execute('CREATE INDEX IF NOT EXISTS idx_transacoes_user_mes_ano ON transacoes(user_id, ano, mes);')
-        cursor.execute('CREATE INDEX IF NOT EXISTS idx_contas_user ON contas(user_id);')
-        cursor.execute('CREATE INDEX IF NOT EXISTS idx_categorias_user ON categorias(user_id);')
-        cursor.execute('CREATE INDEX IF NOT EXISTS idx_metas_user ON metas(user_id);')
-        cursor.execute('CREATE INDEX IF NOT EXISTS idx_investimentos_user ON investimentos(user_id);')
-        app.logger.info("Índices verificados/criados.")
-
-        # Criar usuário admin se não existir (usando %s)
-        cursor.execute('SELECT COUNT(*) FROM usuarios WHERE username = %s', ('admin',))
-        # fetchone() retorna uma tupla (ou DictRow), pegamos o primeiro item
-        if cursor.fetchone()[0] == 0:
-            app.logger.info("Usuário 'admin' não encontrado. Criando...")
-            password_h = hash_password('admin123') # Defina uma senha forte aqui ou leia do ambiente
-            cursor.execute('''
-                INSERT INTO usuarios (username, password_hash, salt)
-                VALUES (%s, %s, %s)
-            ''', ('admin', password_h, ''))
-            
-            # Commit da criação do admin ANTES de criar dados padrão
-            conn.commit() 
-            app.logger.info("Usuário 'admin' criado. Criando dados padrão...")
-            
-            # Criar dados padrão para o admin (categorias, contas)
-            criar_dados_padrao_usuario('admin', conn) # Passa a conexão
-            app.logger.info("Dados padrão para 'admin' criados.")
-        else:
-             app.logger.info("Usuário 'admin' já existe.")
-
-        cursor.close()
-        conn.commit() # Commit final para todas as criações de tabela
-        app.logger.info("Esquema do banco de dados inicializado com sucesso.")
-
-    except psycopg2.Error as e:
-        app.logger.error(f"Erro de PostgreSQL ao inicializar DB: {e}")
-        if 'conn' in locals() and conn:
-             conn.rollback() # Desfaz alterações em caso de erro
-    except Exception as e:
-        app.logger.error(f"Erro inesperado ao inicializar DB: {e}")
-        if 'conn' in locals() and conn:
-             conn.rollback()
-
-
-def update_last_login(username):
-    """Atualiza o timestamp de último login (PostgreSQL)"""
+    """Inicializa o esquema do banco de dados."""
+    app.logger.info("Verificando/Inicializando esquema do banco de dados...")
     try:
         conn = get_db()
         cursor = conn.cursor()
-        # CURRENT_TIMESTAMP é padrão SQL, funciona em PostgreSQL
-        cursor.execute('UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = %s', (username,))
+        placeholder = get_placeholder()
+
+        # Tabela de usuários
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS usuarios (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT UNIQUE NOT NULL,
+                email TEXT,
+                password_hash TEXT NOT NULL,
+                salt TEXT DEFAULT '',
+                ativo BOOLEAN NOT NULL DEFAULT 1,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                ultimo_login TIMESTAMP
+            );
+        ''')
+
+        # Tabela de contas
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS contas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                saldo_atual REAL NOT NULL DEFAULT 0.0,
+                cor TEXT NOT NULL DEFAULT '#3B82F6',
+                ativo BOOLEAN NOT NULL DEFAULT 1,
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                tipo_conta TEXT NOT NULL DEFAULT 'corrente',
+                limite_total REAL,
+                dia_fechamento INTEGER,
+                dia_vencimento INTEGER,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE,
+                UNIQUE(nome, user_id)
+            );
+        ''')
+
+        # Tabela de categorias
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS categorias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                nome TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE,
+                UNIQUE(nome, user_id)
+            );
+        ''')
+
+        # Tabela de transações
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transacoes (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                tipo TEXT NOT NULL,
+                descricao TEXT NOT NULL,
+                valor REAL NOT NULL,
+                categoria TEXT,
+                conta_id INTEGER NOT NULL,
+                conta_destino_id INTEGER,
+                mes INTEGER NOT NULL,
+                ano INTEGER NOT NULL,
+                pago BOOLEAN NOT NULL DEFAULT 0,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                is_parcelamento BOOLEAN NOT NULL DEFAULT 0,
+                parcela_atual INTEGER,
+                total_parcelas INTEGER,
+                parcela_id TEXT,
+                valor_original REAL,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE,
+                FOREIGN KEY (conta_id) REFERENCES contas (id) ON DELETE CASCADE,
+                FOREIGN KEY (conta_destino_id) REFERENCES contas (id) ON DELETE SET NULL
+            );
+        ''')
+
+        # Tabela de metas
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS metas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                nome TEXT NOT NULL,
+                valor_alvo REAL NOT NULL,
+                valor_atual REAL NOT NULL DEFAULT 0,
+                data_limite DATE,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE
+            );
+        ''')
+
+        # Tabela de orçamentos
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS orcamentos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                categoria_nome TEXT NOT NULL,
+                limite REAL NOT NULL,
+                mes INTEGER NOT NULL,
+                ano INTEGER NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE,
+                FOREIGN KEY (categoria_nome) REFERENCES categorias (nome) ON DELETE CASCADE,
+                UNIQUE(user_id, categoria_nome, mes, ano)
+            );
+        ''')
+
+        # Tabela de transferências (relação entre transações)
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS transferencias (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                transacao_saida_id INTEGER NOT NULL,
+                transacao_entrada_id INTEGER NOT NULL,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE,
+                FOREIGN KEY (transacao_saida_id) REFERENCES transacoes (id) ON DELETE CASCADE,
+                FOREIGN KEY (transacao_entrada_id) REFERENCES transacoes (id) ON DELETE CASCADE
+            );
+        ''')
+
+        # Tabela de alertas
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS alertas (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                mensagem TEXT NOT NULL,
+                lido BOOLEAN NOT NULL DEFAULT 0,
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE
+            );
+        ''')
+        
+        # Tabela de investimentos
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS investimentos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                nome TEXT NOT NULL,
+                tipo TEXT NOT NULL, -- (ex: 'Renda Fixa', 'Ações', 'FIIs')
+                valor_investido REAL NOT NULL,
+                data_investimento DATE NOT NULL,
+                quantidade REAL,
+                preco_unitario REAL,
+                corretora TEXT,
+                objetivo TEXT, -- (ex: 'Aposentadoria', 'Reserva')
+                criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES usuarios (username) ON DELETE CASCADE
+            );
+        ''')
+
+        # Tabela de histórico de saldos
+        cursor.execute('''
+            CREATE TABLE IF NOT EXISTS historico_saldos (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                conta_id INTEGER NOT NULL,
+                saldo_anterior REAL NOT NULL,
+                saldo_novo REAL NOT NULL,
+                motivo TEXT NOT NULL, -- (ex: 'Ajuste manual', 'Transferência', 'Transação')
+                data_registro TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (conta_id) REFERENCES contas (id) ON DELETE CASCADE
+            );
+        ''')
+
+        # Criar usuário admin se não existir
+        cursor.execute(f'SELECT COUNT(*) FROM usuarios WHERE username = {placeholder}', ('admin',))
+        if cursor.fetchone()[0] == 0:
+            password_h = hash_password('admin123')
+            cursor.execute(f'''
+                INSERT INTO usuarios (username, password_hash, salt)
+                VALUES ({placeholder}, {placeholder}, {placeholder})
+            ''', ('admin', password_h, ''))
+            conn.commit()
+            criar_dados_padrao_usuario('admin', conn)
+
+        cursor.close()
+        conn.commit()
+    except Exception as e:
+        app.logger.error(f"Erro inesperado ao inicializar DB: {e}")
+        if 'conn' in locals() and conn:
+            conn.rollback()
+
+
+def update_last_login(username):
+    """Atualiza o timestamp de último login"""
+    try:
+        conn = get_db()
+        cursor = conn.cursor()
+        placeholder = get_placeholder()
+        cursor.execute(f'UPDATE usuarios SET ultimo_login = CURRENT_TIMESTAMP WHERE username = {placeholder}', (username,))
         cursor.close()
         conn.commit()
     except Exception as e:
@@ -408,78 +399,54 @@ def update_last_login(username):
         conn.rollback()
 
 def calcular_resumo(mes=None, ano=None, user_id=None):
-    """Calcula o resumo financeiro (PostgreSQL)"""
+    """Calcula o resumo financeiro"""
     if not user_id:
         return {'receitas': 0, 'despesas': 0, 'saldo': 0, 'economia': 0, 'contas': []}
 
     conn = get_db()
-    # A conexão já usa DictCursor (definido em db_core.py)
-    cursor = conn.cursor() 
+    cursor = conn.cursor()
+    placeholder = get_placeholder()
 
     try:
-        # Calcular receitas e despesas do período
-        query_mov = '''
+        query_mov = f'''
             SELECT tipo, SUM(valor) as total
             FROM transacoes
-            WHERE user_id = %s AND tipo IN ('receita', 'despesa')
+            WHERE user_id = {placeholder} AND tipo IN ('receita', 'despesa')
         '''
         params = [user_id]
 
         if mes and ano:
-            query_mov += ' AND mes = %s AND ano = %s'
+            query_mov += f' AND mes = {placeholder} AND ano = {placeholder}'
             params.extend([int(mes), int(ano)])
-        elif ano:
-             query_mov += ' AND ano = %s'
-             params.append(int(ano))
-        
+
         query_mov += " GROUP BY tipo"
 
         cursor.execute(query_mov, tuple(params))
-        resultados = {row['tipo']: row['total'] for row in cursor.fetchall()}
+        resultados = {dict(row)['tipo']: dict(row)['total'] for row in cursor.fetchall()}
 
         receitas = float(resultados.get('receita', 0.0))
         despesas = float(resultados.get('despesa', 0.0))
 
-        # Buscar contas ATIVAS e seus saldos
-        cursor.execute('''
-            SELECT id, nome, saldo_atual, cor, tipo_conta, limite_total, dia_fechamento, dia_vencimento
+        cursor.execute(f'''
+            SELECT id, nome, saldo_atual, cor, tipo_conta
             FROM contas
-            WHERE user_id = %s AND ativo = TRUE
+            WHERE user_id = {placeholder} AND ativo = 1
             ORDER BY nome
         ''', (user_id,))
-        contas_raw = cursor.fetchall()
+        contas = [dict(row) for row in cursor.fetchall()]
 
-        # Calcular saldo total (somente contas correntes)
-        saldo_total_corrente = sum(float(c['saldo_atual']) for c in contas_raw if c['tipo_conta'] == 'corrente')
+        saldo_total = sum(c['saldo_atual'] for c in contas if c['tipo_conta'] == 'corrente')
 
-        # Formatar contas (DictCursor já retorna dict-like)
-        contas = []
-        for c_row in contas_raw:
-             conta_dict = dict(c_row) # Converte DictRow para dict padrão
-             conta_dict['saldo_atual'] = float(conta_dict['saldo_atual'])
-             
-             # Adicionar lógica para buscar limite_usado/disponivel de cartões
-             if conta_dict['tipo_conta'] == 'cartao':
-                 # Este é um placeholder. A lógica real deve buscar faturas.
-                 conta_dict['limite_usado'] = 0.0 
-                 conta_dict['limite_disponivel'] = float(conta_dict.get('limite_total', 0.0))
-             contas.append(conta_dict)
-
-        resumo_final = {
+        return {
             'receitas': receitas,
             'despesas': despesas,
-            'saldo': saldo_total_corrente, # Saldo de contas correntes
-            'economia': receitas - despesas, # Economia do período filtrado
-            'contas': contas # Lista de contas
+            'saldo': saldo_total,
+            'economia': receitas - despesas,
+            'contas': contas
         }
-        return resumo_final
-
-    except psycopg2.Error as e:
-        app.logger.error(f"Erro de DB ao calcular resumo para {user_id}: {e}")
-        return {'receitas': 0, 'despesas': 0, 'saldo': 0, 'economia': 0, 'contas': [], 'error': str(e)}
     except Exception as e:
-         app.logger.error(f"Erro inesperado ao calcular resumo: {e}")
-         return {'receitas': 0, 'despesas': 0, 'saldo': 0, 'economia': 0, 'contas': [], 'error': str(e)}
+        app.logger.error(f"Erro ao calcular resumo: {e}")
+        return {'receitas': 0, 'despesas': 0, 'saldo': 0, 'economia': 0, 'contas': []}
     finally:
         if cursor:
             cursor.close()
@@ -707,7 +674,7 @@ HTML_TEMPLATE = '''
 # === ROTAS DE AUTENTICAÇÃO (ADAPTADAS PARA POSTGRESQL) ===
 
 @app.route('/login', methods=['GET', 'POST'])
-@csrf_protect # Protege a rota contra CSRF
+@csrf_protect
 def login():
     error = None
     status = 200
@@ -716,51 +683,31 @@ def login():
         action = request.form.get('action', 'login').lower()
         conn = get_db()
         cursor = conn.cursor()
+        placeholder = get_placeholder()
 
         try:
             if action == 'register':
-                # --- Lógica de Registro ---
                 username = request.form.get('new_username', '').strip()
-                email = request.form.get('new_email', '').strip()
                 password = request.form.get('new_password')
-                confirm_password = request.form.get('confirm_password')
 
-                if not username or not password or not confirm_password:
-                    error, status = 'Preencha todos os campos do cadastro.', 400
-                elif password != confirm_password:
-                    error, status = 'As senhas informadas não conferem.', 400
-                elif len(password) < 6:
-                    error, status = 'A senha deve conter pelo menos 6 caracteres.', 400
-                # elif not email or '@' not in email: # Email é opcional
-                #     error, status = 'Informe um email válido.', 400
+                if not username or not password:
+                    error, status = 'Preencha todos os campos.', 400
                 else:
-                    # Verificar se usuário já existe
-                    cursor.execute('SELECT 1 FROM usuarios WHERE username = %s', (username,))
+                    cursor.execute(f'SELECT 1 FROM usuarios WHERE username = {placeholder}', (username,))
                     if cursor.fetchone():
-                        error, status = 'Usuário já existe.', 409 # 409 Conflict
+                        error, status = 'Usuário já existe.', 409
                     else:
-                        # Criar novo usuário
                         password_hash = hash_password(password)
                         cursor.execute(
-                            '''
-                            INSERT INTO usuarios (username, email, password_hash, salt)
-                            VALUES (%s, %s, %s, %s)
-                            ''',
-                            (username, email if email else None, password_hash, '')
+                            f'INSERT INTO usuarios (username, password_hash, salt) VALUES ({placeholder}, {placeholder}, {placeholder})',
+                            (username, password_hash, '')
                         )
-                        # *IMPORTANTE*: Criar dados padrão APENAS no registro
-                        criar_dados_padrao_usuario(username, conn) # Passa a conexão
-                        
-                        conn.commit() # Salva o usuário e os dados padrão
-                        
-                        # Logar o usuário recém-criado
+                        criar_dados_padrao_usuario(username, conn)
+                        conn.commit()
                         session['user_id'] = username
-                        session['last_activity'] = time.time()
-                        update_last_login(username) # Atualiza login (commita separado)
+                        update_last_login(username)
                         return redirect(url_for('index'))
-
             else:
-                # --- Lógica de Login ---
                 username = request.form.get('username', '').strip()
                 password = request.form.get('password')
 
@@ -768,32 +715,25 @@ def login():
                     error, status = 'Informe usuário e senha.', 400
                 else:
                     cursor.execute(
-                        'SELECT username, password_hash FROM usuarios WHERE username = %s AND ativo = TRUE',
+                        f'SELECT username, password_hash FROM usuarios WHERE username = {placeholder} AND ativo = 1',
                         (username,)
                     )
                     user = cursor.fetchone()
                     
                     if user and verify_password(password, user['password_hash']):
                         session['user_id'] = user['username']
-                        session['last_activity'] = time.time()
-                        update_last_login(user['username']) # Atualiza login
-                        # *CORREÇÃO*: Não chamar criar_dados_padrao_usuario aqui
+                        update_last_login(user['username'])
                         return redirect(url_for('index'))
                     else:
                         error, status = 'Usuário ou senha inválidos.', 401
-                        
-        except (psycopg2.Error, Exception) as e:
-            conn.rollback() # Desfaz qualquer mudança em caso de erro
+        except Exception as e:
+            conn.rollback()
             app.logger.error(f"Erro no login/registro: {e}")
-            error, status = 'Erro interno do servidor ao processar sua solicitação.', 500
+            error, status = 'Erro interno do servidor.', 500
         finally:
             cursor.close()
-            # Não fechar conn, o teardown cuida disso
 
-    # GET request ou falha no POST
-    # Passar 'g' para o template ter acesso a g.csrf_token
-    response = render_template_string(LOGIN_TEMPLATE, error=error, g=g)
-    return (response, status) if status != 200 else response
+    return render_template_string(LOGIN_TEMPLATE, error=error, g=g), status
 
 
 @app.route('/logout', methods=['POST'])
@@ -834,6 +774,7 @@ def api_categorias():
     user_id = session.get('user_id')
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
     
     try:
         if request.method == 'POST':
@@ -841,25 +782,23 @@ def api_categorias():
             if not nome:
                 return jsonify({'success': False, 'error': 'Nome da categoria é obrigatório'}), 400
 
-            # ON CONFLICT (PostgreSQL) é melhor que SELECT + INSERT
-            cursor.execute(
-                "INSERT INTO categorias (nome, user_id) VALUES (%s, %s) ON CONFLICT (nome, user_id) DO NOTHING",
-                (nome, user_id)
-            )
-            conn.commit()
-            
-            # rowcount dirá se algo foi inserido (1) ou se houve conflito (0)
-            if cursor.rowcount == 0:
-                 return jsonify({'success': False, 'error': 'Categoria já existe'}), 409 # Conflict
+            try:
+                cursor.execute(
+                    f"INSERT INTO categorias (nome, user_id) VALUES ({placeholder}, {placeholder})",
+                    (nome, user_id)
+                )
+                conn.commit()
+            except (psycopg2.IntegrityError, sqlite3.IntegrityError):
+                return jsonify({'success': False, 'error': 'Categoria já existe'}), 409
             
             return jsonify({'success': True})
 
         # GET
-        cursor.execute('SELECT nome FROM categorias WHERE user_id = %s ORDER BY nome', (user_id,))
-        categorias = [row['nome'] for row in cursor.fetchall()]
+        cursor.execute(f'SELECT nome FROM categorias WHERE user_id = {placeholder} ORDER BY nome', (user_id,))
+        categorias = [row[0] for row in cursor.fetchall()]
         return jsonify(categorias)
         
-    except (psycopg2.Error, Exception) as e:
+    except Exception as e:
         conn.rollback()
         app.logger.error(f"Erro em /api/categorias: {e}")
         return jsonify({'success': False, 'error': 'Erro no servidor'}), 500
@@ -871,7 +810,7 @@ def api_categorias():
 @login_required
 @csrf_protect
 def api_atualizar_saldos():
-    """Atualiza saldos manualmente (usado pelo modal antigo) - PostgreSQL"""
+    """Atualiza saldos manualmente"""
     dados = request.json
     alteracoes = dados.get('alteracoes', [])
     user_id = session.get('user_id')
@@ -881,6 +820,7 @@ def api_atualizar_saldos():
 
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
     try:
         for alteracao in alteracoes:
             conta_id = alteracao.get('id')
@@ -891,35 +831,32 @@ def api_atualizar_saldos():
             
             novo_saldo_float = float(novo_saldo)
 
-            # Buscar saldo anterior para log (usando FOR UPDATE para travar a linha)
             cursor.execute(
-                'SELECT saldo_atual FROM contas WHERE id = %s AND user_id = %s FOR UPDATE', 
+                f'SELECT saldo_atual FROM contas WHERE id = {placeholder} AND user_id = {placeholder}',
                 (conta_id, user_id)
             )
             res = cursor.fetchone()
             if not res:
                 raise ValueError(f"Conta {conta_id} não encontrada ou não pertence ao usuário")
             
-            saldo_anterior = float(res['saldo_atual'])
+            saldo_anterior = float(res[0])
 
-            # Atualizar saldo
             cursor.execute(
-                'UPDATE contas SET saldo_atual = %s WHERE id = %s AND user_id = %s',
+                f'UPDATE contas SET saldo_atual = {placeholder} WHERE id = {placeholder} AND user_id = {placeholder}',
                 (novo_saldo_float, conta_id, user_id)
             )
 
-            # Registrar no histórico
             cursor.execute(
-                '''
+                f'''
                 INSERT INTO historico_saldos (conta_id, saldo_anterior, saldo_novo, motivo)
-                VALUES (%s, %s, %s, %s)
+                VALUES ({placeholder}, {placeholder}, {placeholder}, {placeholder})
                 ''', 
                 (conta_id, saldo_anterior, novo_saldo_float, 'Ajuste manual')
             )
         
         conn.commit()
         return jsonify({'success': True})
-    except (psycopg2.Error, ValueError, Exception) as e:
+    except (ValueError, Exception) as e:
         conn.rollback()
         app.logger.error(f"Erro em /api/contas/saldos: {e}")
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -931,7 +868,7 @@ def api_atualizar_saldos():
 @login_required
 @csrf_protect
 def api_change_password():
-    """Altera a senha do usuário logado (PostgreSQL)"""
+    """Altera a senha do usuário logado"""
     dados = request.json
     senha_atual = dados.get('senha_atual')
     nova_senha = dados.get('nova_senha')
@@ -947,31 +884,30 @@ def api_change_password():
     user_id = session.get('user_id')
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
     
     try:
-        # Verificar senha atual
         cursor.execute(
-            'SELECT password_hash FROM usuarios WHERE username = %s AND ativo = TRUE', 
+            f'SELECT password_hash FROM usuarios WHERE username = {placeholder} AND ativo = 1',
             (user_id,)
         )
         user = cursor.fetchone()
         
-        if not user or not verify_password(senha_atual, user['password_hash']):
+        if not user or not verify_password(senha_atual, user[0]):
             return jsonify({'success': False, 'error': 'Senha atual incorreta'}), 401
 
-        # Atualizar senha
         password_hash = hash_password(nova_senha)
         cursor.execute(
-            '''
-            UPDATE usuarios SET password_hash = %s, salt = ''
-            WHERE username = %s
+            f'''
+            UPDATE usuarios SET password_hash = {placeholder}, salt = ''
+            WHERE username = {placeholder}
             ''', 
             (password_hash, user_id)
         )
         conn.commit()
         return jsonify({'success': True})
         
-    except (psycopg2.Error, Exception) as e:
+    except Exception as e:
         conn.rollback()
         app.logger.error(f"Erro em /api/change-password: {e}")
         return jsonify({'success': False, 'error': 'Erro no servidor'}), 500
@@ -983,12 +919,13 @@ def api_change_password():
 @login_required
 @csrf_protect
 def api_usuarios():
-    """Gerenciamento de usuários (só admin) - PostgreSQL"""
+    """Gerenciamento de usuários (só admin)"""
     if session.get('user_id') != 'admin':
         return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
 
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
 
     try:
         if request.method == 'POST':
@@ -999,17 +936,15 @@ def api_usuarios():
             if not username or not senha:
                 return jsonify({'success': False, 'error': 'Username e senha são obrigatórios'}), 400
             
-            # ON CONFLICT é mais seguro
             password_hash = hash_password(senha)
-            cursor.execute(
-                "INSERT INTO usuarios (username, password_hash, salt) VALUES (%s, %s, %s) ON CONFLICT (username) DO NOTHING",
-                (username, password_hash, '')
-            )
+            try:
+                cursor.execute(
+                    f"INSERT INTO usuarios (username, password_hash, salt) VALUES ({placeholder}, {placeholder}, {placeholder})",
+                    (username, password_hash, '')
+                )
+            except (psycopg2.IntegrityError, sqlite3.IntegrityError):
+                return jsonify({'success': False, 'error': 'Usuário já existe'}), 409
             
-            if cursor.rowcount == 0:
-                 return jsonify({'success': False, 'error': 'Usuário já existe'}), 409
-            
-            # Criar dados padrão para o novo usuário
             criar_dados_padrao_usuario(username, conn)
             conn.commit()
             
@@ -1017,11 +952,10 @@ def api_usuarios():
 
         # GET - listar usuários
         cursor.execute('SELECT id, username, email, ativo, criado_em, ultimo_login FROM usuarios ORDER BY username')
-        # Converter DictRow para dict padrão para serialização JSON
         usuarios = [dict(row) for row in cursor.fetchall()]
         return jsonify(usuarios)
         
-    except (psycopg2.Error, Exception) as e:
+    except Exception as e:
         conn.rollback()
         app.logger.error(f"Erro em /api/usuarios: {e}")
         return jsonify({'success': False, 'error': 'Erro no servidor'}), 500
@@ -1033,19 +967,20 @@ def api_usuarios():
 @login_required
 @csrf_protect
 def api_deletar_usuario(id):
-    """Deleta um usuário (só admin) - PostgreSQL"""
+    """Deleta um usuário (só admin)"""
     if session.get('user_id') != 'admin':
         return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
     
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
     try:
-        cursor.execute('DELETE FROM usuarios WHERE id = %s AND username != %s', (id, 'admin')) # Proteger admin
+        cursor.execute(f'DELETE FROM usuarios WHERE id = {placeholder} AND username != {placeholder}', (id, 'admin'))
         conn.commit()
         if cursor.rowcount == 0:
             return jsonify({'success': False, 'error': 'Usuário não encontrado ou é o admin'}), 404
         return jsonify({'success': True})
-    except (psycopg2.Error, Exception) as e:
+    except Exception as e:
         conn.rollback()
         return jsonify({'success': False, 'error': 'Erro no servidor'}), 500
     finally:
@@ -1056,20 +991,20 @@ def api_deletar_usuario(id):
 @login_required
 @csrf_protect
 def api_toggle_usuario(id):
-    """Ativa/desativa um usuário (só admin) - PostgreSQL"""
+    """Ativa/desativa um usuário (só admin)"""
     if session.get('user_id') != 'admin':
         return jsonify({'error': 'Acesso negado - apenas administradores'}), 403
     
     conn = get_db()
     cursor = conn.cursor()
+    placeholder = get_placeholder()
     try:
-        # 'NOT ativo' é booleano, funciona em PostgreSQL
-        cursor.execute('UPDATE usuarios SET ativo = NOT ativo WHERE id = %s AND username != %s', (id, 'admin'))
+        cursor.execute(f'UPDATE usuarios SET ativo = NOT ativo WHERE id = {placeholder} AND username != {placeholder}', (id, 'admin'))
         conn.commit()
         if cursor.rowcount == 0:
              return jsonify({'success': False, 'error': 'Usuário não encontrado ou é o admin'}), 404
         return jsonify({'success': True})
-    except (psycopg2.Error, Exception) as e:
+    except Exception as e:
         conn.rollback()
         return jsonify({'success': False, 'error': 'Erro no servidor'}), 500
     finally:
@@ -1092,9 +1027,6 @@ def init_db_route():
 
 # === INICIALIZAÇÃO DA APLICAÇÃO ===
 if __name__ == '__main__':
-    # NÃO chame init_db() aqui em produção
-    # O ideal é rodar 'flask init-db' (se vc criar o comando) ou acessar /admin/init-db uma vez
+    with app.app_context():
+        init_db()
     app.run(host='0.0.0.0', port=int(os.environ.get('PORT', 8080)), debug=False)
-    # Debug=False é crucial para produção
-    # Usar a porta 8080 que o Cloud Run espera
-```eof
