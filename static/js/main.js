@@ -1,1916 +1,1298 @@
-console.log('main.js carregado');
+"use strict";
 
-// Corrigir problemas de encoding
-// Ã© → é, Ã§ → ç, Ã£ → ã, Ã¡ → á, Ãº → ú, Ã³ → ó, Ãª → ê
+// Lightweight logger with levels; default 'warn'. Enable debug via ?debug=1 or localStorage.logLevel
+const LOG = (() => {
+    const levels = { debug: 10, info: 20, warn: 30, error: 40, none: 50 };
+    let level = levels.warn;
+    try {
+        const sp = new URLSearchParams(location.search);
+        const qd = sp.get('debug');
+        const stored = localStorage.getItem('logLevel');
+        if ((qd && qd !== '0') || (stored && levels[stored] !== undefined)) {
+            level = levels[stored || 'debug'];
+        }
+    } catch { }
+    const make = (min, fn) => (...args) => { try { if (level <= min) fn.apply(console, args); } catch { } };
+    return {
+        setLevel: (name) => { if (levels[name] !== undefined) level = levels[name]; },
+        debug: make(levels.debug, console.debug || console.log),
+        info: make(levels.info, console.info || console.log),
+        warn: make(levels.warn, console.warn || console.log),
+        error: make(levels.error, console.error || console.log),
+    };
+})();
 
-// Inicializar mês/ano atual
-const hoje = new Date();
-document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
-document.getElementById('anoTransacao').value = hoje.getFullYear();
-
-// Inicializar modo noturno
-const darkMode = localStorage.getItem('darkMode') === 'true';
-if (darkMode) {
-    document.body.classList.add('dark-mode');
-    document.getElementById('darkModeToggle').innerHTML = '☀️ Modo Claro';
-    document.getElementById('darkModeToggle').className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
+// ===== HELPER FUNCTIONS =====
+const STATE = { contas: [] };
+function hidePanel(el) {
+    if (!el) return;
+    el.classList.remove("active");
+    el.classList.add("hidden");
+    el.setAttribute("aria-hidden", "true");
+    el.style.display = "none";
 }
 
-// Toggle modo noturno com animações
-function toggleDarkMode() {
-    const body = document.body;
-    const toggle = document.getElementById('darkModeToggle');
-
-    // Adicionar classe de transição
-    body.classList.add('dark-mode-transition');
-
-    // Efeito de ondulação
-    toggle.classList.add('ripple-effect');
-
-    // Animação do botão
-    toggle.style.transform = 'scale(0.95)';
-    setTimeout(() => {
-        toggle.style.transform = 'scale(1.05)';
-        setTimeout(() => {
-            toggle.style.transform = 'scale(1)';
-        }, 150);
-    }, 100);
-
-    if (body.classList.contains('dark-mode')) {
-        // Transição para modo claro
-        body.classList.remove('dark-mode');
-        toggle.innerHTML = '🌙 Modo Noturno';
-        toggle.className = 'px-4 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 mode-toggle-animation ripple-effect text-sm';
-        localStorage.setItem('darkMode', 'false');
-
-        // Efeito de "despertar"
-        setTimeout(() => {
-            body.style.background = 'linear-gradient(to bottom right, #f8fafc, #e2e8f0)';
-            setTimeout(() => {
-                body.style.background = '';
-            }, 500);
-        }, 100);
-    } else {
-        // Transição para modo noturno
-        body.classList.add('dark-mode');
-        toggle.innerHTML = '☀️ Modo Claro';
-        toggle.className = 'px-4 py-2 bg-yellow-600 text-white rounded-lg hover:bg-yellow-700 mode-toggle-animation ripple-effect text-sm';
-        localStorage.setItem('darkMode', 'true');
-
-        // Efeito de "adormecer"
-        setTimeout(() => {
-            body.style.background = 'linear-gradient(to bottom right, #1a202c, #2d3748)';
-            setTimeout(() => {
-                body.style.background = '';
-            }, 500);
-        }, 100);
-    }
-
-    // Remover classe de transição após a animação
-    setTimeout(() => {
-        body.classList.remove('dark-mode-transition');
-    }, 600);
+function showPanel(el) {
+    if (!el) return;
+    el.classList.add("active");
+    el.classList.remove("hidden");
+    el.removeAttribute("aria-hidden");
+    el.style.display = "";
 }
 
-// Toggle campos de parcelamento
-document.getElementById('is_parcelamento').addEventListener('change', function () {
-    const parcelamentoFields = document.getElementById('parcelamento_fields');
-    if (this.checked) {
-        parcelamentoFields.classList.remove('hidden');
-    } else {
-        parcelamentoFields.classList.add('hidden');
-    }
-});
-
-// Carregar dados
-async function carregarDados() {
-    const mes = document.getElementById('mesSelect').value;
-    const ano = document.getElementById('anoSelect').value;
-
-    const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
-    let resumo;
-    try {
-        const res = await fetch(url);
-        if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        resumo = await res.json();
-    } catch (error) {
-        console.error('Erro ao carregar dados:', error);
-        // Use default values if API fails
-        resumo = {
-            receitas: 0.0,
-            despesas: 0.0,
-            economia: 0.0,
-            saldo: 0.0,
-            contas: []
-        };
-    }
-    try {
-        console.log('Iniciando carregamento de dados...'); // Debug
-        const mes = document.getElementById('mesSelect').value;
-        const ano = document.getElementById('anoSelect').value;
-
-        const url = mes ? `/api/resumo?mes=${mes}&ano=${ano}` : '/api/resumo';
-        console.log('URL do resumo:', url); // Debug
-        const res = await fetch(url);
-        console.log('Resposta do resumo:', res.status); // Debug
-
-        if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
-        }
-
-        const resumo = await res.json();
-        console.log('Resumo carregado:', resumo); // Debug
-
-        // Atualizar cards
-        document.getElementById('totalReceitas').textContent = formatarMoeda(resumo.receitas);
-        document.getElementById('totalDespesas').textContent = formatarMoeda(resumo.despesas);
-        document.getElementById('totalEconomia').textContent = formatarMoeda(resumo.economia);
-        document.getElementById('saldoAtual').textContent = formatarMoeda(resumo.saldo);
-
-        // Atualizar gráficos
-        criarGraficoCategorias();
-        criarGraficoMensal();
-
-        // Atualizar comparativo
-        carregarComparativo();
-
-        // Atualizar metas
-        carregarMetas();
-
-        // Atualizar dashboard de contas
-        atualizarDashboardContas(resumo.contas);
-
-        // Carregar transações
-        await carregarTransacoes();
-        await carregarCategorias();
-        await carregarContas();
-    } catch (error) {
-        console.error('Erro ao carregar dados:', error);
-    }
+function applyTheme(t) {
+    const r = document.documentElement;
+    if (t === "dark") r.classList.add("dark"); else r.classList.remove("dark");
+    try { localStorage.setItem("theme", t); } catch { }
 }
 
-async function carregarTransacoes() {
-    const mes = document.getElementById('mesSelect').value;
-    const ano = document.getElementById('anoSelect').value;
-
-    let url = '/api/transacoes';
-    if (mes && ano) {
-        url += `?mes=${mes}&ano=${ano}`;
-    }
-
-    let transacoes = [];
+// Apply saved or preferred theme as early as possible (runs before DOMContentLoaded)
+(() => {
     try {
-        const res = await fetch(url);
-        if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        transacoes = await res.json();
-    } catch (error) {
-        console.error('Erro ao carregar transações:', error);
-        transacoes = [];
-    }
+        const saved = localStorage.getItem("theme");
+        const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        const initial = saved || (prefersDark ? 'dark' : 'light');
+        if (initial === 'dark') document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+    } catch { }
+})();
 
-    const pendentes = transacoes.filter(t => !t.pago);
-    const pagas = transacoes.filter(t => t.pago);
-
-    // Atualizar estatísticas
-    document.getElementById('totalTransacoes').textContent = transacoes.length;
-    document.getElementById('totalPendentes').textContent = pendentes.length;
-    document.getElementById('totalPagas').textContent = pagas.length;
-    document.getElementById('badgePendentes').textContent = pendentes.length;
-    document.getElementById('badgePagas').textContent = pagas.length;
-
-    renderizarTransacoes(pendentes, 'listaPendentes');
-    renderizarTransacoes(pagas, 'listaPagas');
+function getCSRFToken() {
+    return sessionStorage.getItem("csrf_token") || "";
 }
 
-async function carregarCategorias() {
-    let categorias = [];
-    try {
-        const res = await fetch('/api/categorias');
-        if (!res.ok) {
-            throw new Error(`HTTP error! status: ${res.status}`);
-        }
-        categorias = await res.json();
-    } catch (error) {
-        console.error('Erro ao carregar categorias:', error);
-        categorias = [];
-    }
+async function fetchWithCSRF(url, options = {}) {
+    const token = getCSRFToken();
+    LOG.debug('🔒 CSRF Token:', token ? `${token.substring(0, 10)}...` : 'AUSENTE');
 
-    // Atualizar estatística
-    document.getElementById('totalCategorias').textContent = categorias.length;
+    const defaults = {
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": token }
+    };
+    const merged = { ...defaults, ...options, headers: { ...defaults.headers, ...options.headers } };
 
-    // Atualizar select
-    const select = document.getElementById('categoria');
-    select.innerHTML = categorias.map(cat => `<option value="${cat}">${cat}</option>`).join('');
+    LOG.debug('📤 Request:', options.method || 'GET', url, 'Headers:', merged.headers);
 
-    // Atualizar lista visual de categorias
-    const listaCat = document.getElementById('listaCategorias');
-    listaCat.innerHTML = categorias.map(cat =>
-        `<span class="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm">${cat}</span>`
-    ).join('');
-}
-
-async function carregarContas() {
-    try {
-        console.log('Iniciando carregamento de contas...'); // Debug
-        const res = await fetch('/api/contas');
-        console.log('Resposta da API contas:', res.status, res.statusText); // Debug
-
-        if (!res.ok) {
-            const errorText = await res.text();
-            console.error('Erro na API contas:', res.status, res.statusText);
-            console.error('Detalhes do erro:', errorText);
-            throw new Error(`HTTP error! status: ${res.status}`);
-        }
-
-        const contas = await res.json();
-        console.log('Contas carregadas:', contas); // Debug
-
-        // Atualizar select de contas principal
-        const select = document.getElementById('conta');
-        if (select) {
-            if (contas && contas.length > 0) {
-                select.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
-                console.log('Select de contas atualizado com', contas.length, 'contas'); // Debug
-            } else {
-                select.innerHTML = '<option value="">Nenhuma conta disponível</option>';
-                console.log('Nenhuma conta encontrada'); // Debug
-            }
-        } else {
-            console.error('Elemento select com id "conta" não encontrado'); // Debug
-        }
-
-        // Atualizar select de contas do modal de edição
-        const selectEdit = document.getElementById('editConta');
-        if (selectEdit) {
-            if (contas && contas.length > 0) {
-                selectEdit.innerHTML = contas.map(conta => `<option value="${conta.id}">${conta.nome}</option>`).join('');
-            } else {
-                selectEdit.innerHTML = '<option value="">Nenhuma conta disponível</option>';
+    const response = await fetch(url, merged);
+    if (!response.ok) {
+        let message = '';
+        try {
+            const asJson = await response.json();
+            message = asJson.error || asJson.message || '';
+        } catch {
+            try {
+                const asText = await response.text();
+                // Tenta extrair primeira linha útil do HTML/texto
+                message = (asText || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160);
+            } catch {
+                message = '';
             }
         }
-
-        // Atualizar lista de contas no modal
-        const listaContainer = document.getElementById('listaContas');
-        if (listaContainer) {
-            if (contas && contas.length > 0) {
-                listaContainer.innerHTML = contas.map(conta => `
-                    <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                        <div class="flex items-center gap-3">
-                            <div class="w-4 h-4 rounded-full" style="background-color: ${conta.cor}"></div>
-                            <div>
-                                <span class="font-semibold text-slate-800">${conta.nome}</span>
-                                <span class="text-sm text-slate-600 ml-2">R$ ${conta.saldo_atual.toFixed(2)}</span>
-                            </div>
-                        </div>
-                        <div class="flex gap-2">
-                            <button onclick="editarConta(${conta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                                ✏️
-                            </button>
-                            <button onclick="deletarConta(${conta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                                🗑️
-                            </button>
-                        </div>
-                    </div>
-                `).join('');
-            } else {
-                listaContainer.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma conta cadastrada</p>';
-            }
-        }
-    } catch (error) {
-        console.error('Erro ao carregar contas:', error);
-        // Mostrar erro no select de contas
-        const select = document.getElementById('conta');
-        if (select) {
-            select.innerHTML = '<option value="">Erro ao carregar contas</option>';
-        }
+        const finalMsg = message || `HTTP ${response.status}`;
+        LOG.error('❌ Response error:', finalMsg);
+        throw new Error(finalMsg);
     }
+    // Sucesso: decidir pelo Content-Type
+    const ct = (response.headers.get('content-type') || '').toLowerCase();
+    if (ct.includes('application/json')) {
+        return response.json();
+    }
+    // Para HTML/text (ex.: redirects que retornam página de login), devolve objeto simples
+    const text = await response.text().catch(() => '');
+    return { ok: true, status: response.status, text };
+
 }
 
-function atualizarDashboardContas(contas) {
-    const container = document.getElementById('dashboardContas');
-    if (!container) {
-        console.error('Container dashboardContas não encontrado');
-        return;
-    }
+function formatCurrency(value) {
+    return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
+}
 
-    if (!contas || contas.length === 0) {
-        container.innerHTML = '<p class="text-gray-500 col-span-full text-center">Nenhuma conta encontrada</p>';
-        return;
-    }
+function cardModerno(label, value, emoji, gradientHint) {
+    // Gera gradiente inline para não depender do build do Tailwind
+    const gradient = (() => {
+        const h = (gradientHint || '').toLowerCase();
+        if (h.includes('green')) return 'linear-gradient(135deg, #16a34a, #059669)';
+        if (h.includes('emerald')) return 'linear-gradient(135deg, #10b981, #059669)';
+        if (h.includes('rose') || h.includes('red')) return 'linear-gradient(135deg, #f43f5e, #ef4444)';
+        if (h.includes('purple') || h.includes('indigo')) return 'linear-gradient(135deg, #7c3aed, #4f46e5)';
+        if (h.includes('blue') && h.includes('cyan')) return 'linear-gradient(135deg, #3b82f6, #06b6d4)';
+        if (h.includes('orange')) return 'linear-gradient(135deg, #f97316, #ef4444)';
+        // fallback agradável (azul)
+        return 'linear-gradient(135deg, #2563eb, #0891b2)';
+    })();
 
-    // Separar por tipo
-    const correntes = contas.filter(c => c.tipo_conta === 'corrente');
-    const cartoes = contas.filter(c => c.tipo_conta === 'cartao');
-
-    let html = '';
-
-    // Contas Correntes
-    if (correntes.length > 0) {
-        html += '<div class="col-span-full"><h4 class="text-sm font-bold text-slate-600 mb-2">💵 Contas Correntes</h4></div>';
-        correntes.forEach(conta => {
-            html += `
-                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-2">
-                        <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
-                        <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
-                    </div>
-                    <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
-                        ${formatarMoeda(conta.saldo_atual)}
-                    </p>
+    return `
+        <div class="relative overflow-hidden rounded-xl shadow-lg" style="background:${gradient}; background-color:#1f2937;">
+            <div class="relative p-6">
+                <div class="flex items-center justify-between mb-2">
+                    <p class="text-sm font-medium text-white/90">${label}</p>
+                    <span class="text-2xl text-white">${emoji}</span>
                 </div>
-            `;
-        });
-    }
-
-    // Cartões de Crédito
-    if (cartoes.length > 0) {
-        html += '<div class="col-span-full mt-4"><h4 class="text-sm font-bold text-slate-600 mb-2">💳 Cartões de Crédito</h4></div>';
-        cartoes.forEach(conta => {
-            // Calcular limite usado (soma das transações não pagas)
-            fetch(`/api/contas/${conta.id}/fatura`)
-                .then(res => res.json())
-                .then(data => {
-                    const usado = data.conta.limite_usado;
-                    const disponivel = data.conta.limite_disponivel;
-                    const percentual = (usado / conta.limite_total) * 100;
-
-                    const cardHtml = `
-                        <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
-                            <div class="flex items-center justify-between mb-2">
-                                <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
-                                <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
-                            </div>
-                            <div class="text-xs text-slate-600 mb-2">
-                                Limite: ${formatarMoeda(conta.limite_total)}
-                            </div>
-                            <div class="mb-2">
-                                <div class="flex justify-between text-xs text-slate-600 mb-1">
-                                    <span>Usado: ${formatarMoeda(usado)}</span>
-                                    <span>${percentual.toFixed(0)}%</span>
-                                </div>
-                                <div class="w-full bg-slate-200 rounded-full h-2">
-                                    <div class="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full" 
-                                         style="width: ${Math.min(percentual, 100)}%"></div>
-                                </div>
-                            </div>
-                            <div class="text-sm font-bold ${disponivel >= 0 ? 'text-green-600' : 'text-red-600'}">
-                                Disponível: ${formatarMoeda(disponivel)}
-                            </div>
-                            <button onclick="verFatura(${conta.id})" 
-                                    class="mt-2 w-full px-3 py-1 bg-blue-600 text-white rounded text-xs hover:bg-blue-700">
-                                📋 Ver Fatura
-                            </button>
-                        </div>
-                    `;
-
-                    // Adicionar card do cartão
-                    const tempDiv = document.createElement('div');
-                    tempDiv.innerHTML = cardHtml;
-                    container.appendChild(tempDiv.firstElementChild);
-                });
-        });
-    }
-
-    container.innerHTML = html;
-}
-
-function abrirModalContas() {
-    document.getElementById('modalContas').classList.remove('hidden');
-    resetarFormularioContas(); // Resetar formulário para modo de criação
-    carregarContas(); // Carregar lista de contas
-}
-
-async function verFatura(cartaoId) {
-    const mes = new Date().getMonth() + 1;
-    const ano = new Date().getFullYear();
-
-    const res = await fetch(`/api/contas/${cartaoId}/fatura?mes=${mes}&ano=${ano}`);
-    const data = await res.json();
-
-    // Criar modal de fatura
-    const transacoesHtml = data.fatura.transacoes.map(t => `
-        <div class="flex justify-between py-2 border-b">
-            <span>${t.descricao}</span>
-            <span class="font-bold">${formatarMoeda(t.valor)}</span>
-        </div>
-    `).join('');
-
-    const modalHtml = `
-        <div class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4" onclick="fecharModalFatura()">
-            <div class="bg-white rounded-lg max-w-2xl w-full max-h-[90vh] overflow-y-auto" onclick="event.stopPropagation()">
-                <div class="p-6">
-                    <div class="flex justify-between items-center mb-6">
-                        <h2 class="text-2xl font-bold">💳 Fatura ${data.conta.nome}</h2>
-                        <button onclick="fecharModalFatura()" class="text-slate-400 hover:text-slate-600 text-2xl">&times;</button>
-                    </div>
-                    
-                    <div class="grid grid-cols-2 gap-4 mb-6">
-                        <div class="bg-blue-50 p-4 rounded-lg">
-                            <p class="text-sm text-blue-600">Limite Total</p>
-                            <p class="text-xl font-bold text-blue-700">${formatarMoeda(data.conta.limite_total)}</p>
-                        </div>
-                        <div class="bg-purple-50 p-4 rounded-lg">
-                            <p class="text-sm text-purple-600">Disponível</p>
-                            <p class="text-xl font-bold text-purple-700">${formatarMoeda(data.conta.limite_disponivel)}</p>
-                        </div>
-                    </div>
-                    
-                    <div class="bg-amber-50 border-2 border-amber-200 p-4 rounded-lg mb-6">
-                        <div class="flex justify-between items-center">
-                            <div>
-                                <p class="text-sm text-amber-600">Fatura ${data.fatura.mes}/${data.fatura.ano}</p>
-                                <p class="text-2xl font-bold text-amber-700">${formatarMoeda(data.fatura.total)}</p>
-                                <p class="text-xs text-amber-600 mt-1">Vencimento: ${data.conta.dia_vencimento}/${data.fatura.mes}/${data.fatura.ano}</p>
-                            </div>
-                            <button onclick="pagarFatura(${cartaoId}, ${data.fatura.mes}, ${data.fatura.ano}, ${data.fatura.pendente})" 
-                                    class="px-6 py-3 bg-green-600 text-white rounded-lg hover:bg-green-700 font-semibold"
-                                    ${data.fatura.pendente <= 0 ? 'disabled' : ''}>
-                                💰 Pagar Fatura
-                            </button>
-                        </div>
-                    </div>
-                    
-                    <div>
-                        <h3 class="font-bold mb-3">📋 Transações da Fatura</h3>
-                        <div class="space-y-2">
-                            ${transacoesHtml || '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>'}
-                        </div>
-                    </div>
-                </div>
+                <p class="text-3xl font-bold text-white drop-shadow">${formatCurrency(value)}</p>
             </div>
         </div>
     `;
-
-    // Adicionar modal ao body
-    const modalDiv = document.createElement('div');
-    modalDiv.id = 'modalFatura';
-    modalDiv.innerHTML = modalHtml;
-    document.body.appendChild(modalDiv);
 }
 
-function fecharModalFatura() {
-    const modal = document.getElementById('modalFatura');
-    if (modal) {
-        modal.remove();
-    }
-}
-
-async function pagarFatura(cartaoId, mes, ano, valor) {
-    // Buscar contas correntes para escolher
-    const res = await fetch('/api/contas');
-    const contas = await res.json();
-    const correntes = contas.filter(c => c.tipo_conta === 'corrente');
-
-    if (correntes.length === 0) {
-        alert('❌ Você não tem contas correntes para pagar a fatura!');
-        return;
-    }
-
-    // Criar select de contas
-    const contasHtml = correntes.map(c =>
-        `<option value="${c.id}">${c.nome} - ${formatarMoeda(c.saldo_atual)}</option>`
-    ).join('');
-
-    const contaSelecionada = prompt(`Selecione o ID da conta:\n${correntes.map((c, i) => `${i + 1}. ${c.nome}`).join('\n')}`);
-
-    if (!contaSelecionada) return;
-
-    const contaId = correntes[parseInt(contaSelecionada) - 1]?.id;
-
-    if (!contaId) {
-        alert('❌ Conta inválida');
-        return;
-    }
-
-    if (confirm(`Pagar fatura de ${formatarMoeda(valor)}?`)) {
-        const resPagar = await fetch(`/api/contas/${cartaoId}/pagar-fatura`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ conta_origem_id: contaId, mes, ano })
-        });
-
-        const result = await resPagar.json();
-
-        if (result.success) {
-            alert(`✅ ${result.message}`);
-            fecharModalFatura();
-            carregarDados();
-        } else {
-            alert(`❌ Erro: ${result.error}`);
-        }
-    }
-}
-
-function fecharModalContas() {
-    document.getElementById('modalContas').classList.add('hidden');
-}
-
-async function carregarFormularioContas() {
-    try {
-        const res = await fetch('/api/contas');
-        const contas = await res.json();
-
-        const container = document.getElementById('formularioContas');
-        if (container) {
-            container.innerHTML = contas.map(conta => `
-            <div class="flex items-center gap-4 p-4 bg-slate-50 rounded-lg">
-                <div class="w-6 h-6 rounded-full" style="background-color: ${conta.cor}"></div>
-                <div class="flex-1">
-                    <label class="block text-sm font-medium text-slate-700 mb-1">${conta.nome}</label>
-                    <input type="number" id="saldo_${conta.id}" step="0.01" value="${conta.saldo_atual}" 
-                           class="w-full px-3 py-2 border-2 border-slate-300 rounded-lg focus:border-blue-500 focus:outline-none">
-                </div>
-            </div>
-        `).join('');
-        } else {
-            console.warn('Elemento formularioContas não encontrado');
-        }
-    } catch (error) {
-        console.error('Erro ao carregar formulário de contas:', error);
-    }
-
-    async function salvarSaldosContas() {
-        const res = await fetch('/api/contas');
-        const contas = await res.json();
-
-        const alteracoes = contas.map(conta => {
-            const novoSaldo = parseFloat(document.getElementById(`saldo_${conta.id}`).value);
-            return {
-                id: conta.id,
-                saldo_atual: novoSaldo
-            };
-        });
-
-        const response = await fetch('/api/contas/saldos', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ alteracoes })
-        });
-
-        if (response.ok) {
-            fecharModalContas();
-            carregarDados();
-        } else {
-            alert('Erro ao salvar saldos!');
-        }
-    }
-
-    function renderizarTransacoes(transacoes, containerId) {
-        const container = document.getElementById(containerId);
-
-        if (transacoes.length === 0) {
-            container.innerHTML = '<p class="text-slate-400 text-center py-8">Nenhuma transação</p>';
-            return;
-        }
-
-        container.innerHTML = transacoes.map(t => `
-        <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50 border-2 border-green-200' : 'bg-red-50 border-2 border-red-200'} fade-in hover:shadow-md transition-shadow">
-            <div class="flex-1">
-                <div class="flex items-center gap-2 mb-1">
-                    <span class="font-semibold text-slate-800">${t.descricao}</span>
-                    <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full">${t.categoria}</span>
-                    <span class="text-xs px-2 py-1 rounded-full text-white" style="background-color: ${t.conta_cor || '#6B7280'}">${t.conta_nome || 'N/A'}</span>
-                    ${t.is_parcelamento ? `<span class="text-xs px-2 py-1 bg-blue-200 text-blue-700 rounded-full">📅 ${t.parcela_atual}/${t.total_parcelas}</span>` : ''}
-                </div>
-                <p class="text-sm text-slate-600">📅 ${t.mes}/${t.ano}</p>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'} text-lg">
-                    ${formatarMoeda(t.valor)}
-                </span>
-                <button onclick="togglePago(${t.id})" class="px-3 py-2 ${t.pago ? 'bg-slate-400 hover:bg-slate-500' : 'bg-blue-600 hover:bg-blue-700'} text-white rounded transition-colors text-sm font-medium">
-                    ${t.pago ? '↩️ Desfazer' : '✓ Pagar'}
-                </button>
-                <button onclick="editarTransacao(${t.id})" class="px-3 py-2 bg-amber-600 text-white rounded hover:bg-amber-700 transition-colors text-sm font-medium">
-                    ✏️
-                </button>
-                <button onclick="deletarTransacao(${t.id})" class="px-3 py-2 bg-red-600 text-white rounded hover:bg-red-700 transition-colors text-sm font-medium">
-                    🗑️
+function renderContasTableModerna(contas) {
+    if (!contas || contas.length === 0) {
+        return `
+            <div class="text-center py-12">
+                <p class="text-6xl mb-4">🏦</p>
+                <p class="text-slate-600 dark:text-slate-400 mb-4">Nenhuma conta cadastrada</p>
+                <button data-btn-primeira-conta class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    + Adicionar Primeira Conta
                 </button>
             </div>
-        </div>
-    `).join('');
+        `;
     }
 
-    async function togglePago(id) {
-        await fetch(`/api/transacoes/${id}/toggle`, { method: 'POST' });
-        carregarDados();
-        atualizarResumo();
-    }
-
-    async function deletarTransacao(id) {
-        if (confirm('⚠️ Tem certeza que deseja deletar esta transação?')) {
-            await fetch(`/api/transacoes/${id}`, { method: 'DELETE' });
-            carregarDados();
-            atualizarResumo();
-        }
-    }
-
-    async function editarTransacao(id) {
-        // Buscar dados da transação
-        const mes = document.getElementById('mesSelect').value;
-        const ano = document.getElementById('anoSelect').value;
-        const url = mes && ano ? `/api/transacoes?mes=${mes}&ano=${ano}` : '/api/transacoes';
-
-        const res = await fetch(url);
-        const data = await res.json(); // data é um array de transações
-        const transacao = (Array.isArray(data) ? data : []).find(t => t.id === id);
-
-        if (!transacao) {
-            alert('Transação não encontrada!');
-            return;
-        }
-
-        // Preencher modal
-        document.getElementById('editTransacaoId').value = transacao.id;
-        document.getElementById('editTipo').value = transacao.tipo;
-        document.getElementById('editDescricao').value = transacao.descricao;
-        document.getElementById('editValor').value = transacao.valor;
-        document.getElementById('editCategoria').value = transacao.categoria;
-        document.getElementById('editConta').value = transacao.conta_id;
-        document.getElementById('editMes').value = transacao.mes;
-        document.getElementById('editAno').value = transacao.ano;
-        document.getElementById('editPago').checked = transacao.pago;
-
-        // Abrir modal
-        document.getElementById('modalEditarTransacao').classList.remove('hidden');
-    }
-
-    function fecharModalEditar() {
-        document.getElementById('modalEditarTransacao').classList.add('hidden');
-    }
-
-    async function salvarEdicaoTransacao() {
-        const id = document.getElementById('editTransacaoId').value;
-        const dados = {
-            descricao: document.getElementById('editDescricao').value,
-            valor: parseFloat(document.getElementById('editValor').value),
-            categoria: document.getElementById('editCategoria').value,
-            conta_id: parseInt(document.getElementById('editConta').value),
-            mes: parseInt(document.getElementById('editMes').value),
-            ano: parseInt(document.getElementById('editAno').value),
-            pago: document.getElementById('editPago').checked
-        };
-
-        // Validações
-        if (!dados.descricao || !dados.categoria) {
-            alert('Preencha todos os campos obrigatórios!');
-            return;
-        }
-
-        if (dados.valor <= 0) {
-            alert('Valor deve ser maior que zero!');
-            return;
-        }
-
-        try {
-            const res = await fetch(`/api/transacoes/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dados)
-            });
-
-            const result = await res.json();
-
-            if (result.success) {
-                fecharModalEditar();
-                carregarDados();
-                atualizarResumo();
-                alert('✅ Transação atualizada com sucesso!');
-            } else {
-                alert('❌ Erro: ' + result.error);
-            }
-        } catch (error) {
-            alert('❌ Erro ao atualizar transação!');
-        }
-    }
-
-    async function adicionarCategoria() {
-        const nome = document.getElementById('novaCategoria').value.trim();
-        if (!nome) {
-            alert('Digite o nome da categoria!');
-            return;
-        }
-
-        const res = await fetch('/api/categorias', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ nome })
-        });
-
-        if (res.ok) {
-            document.getElementById('novaCategoria').value = '';
-            carregarDados();
-            atualizarResumo();
-        } else {
-            alert('Erro ao adicionar categoria. Ela já existe?');
-        }
-    }
-
-    function limparFiltros() {
-        document.getElementById('mesSelect').value = '';
-        document.getElementById('anoSelect').value = '2025';
-        carregarDados();
-    }
-
-    function formatarMoeda(valor) {
-        return valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-    }
-
-    async function logout() {
-        if (confirm('Tem certeza que deseja sair?')) {
-            await fetch('/logout', { method: 'POST' });
-            window.location.href = '/login';
-        }
-    }
-
-    // Funções do modal de senha
-    function abrirModalSenha() {
-        document.getElementById('modalSenha').classList.remove('hidden');
-        document.getElementById('formSenha').reset();
-        document.getElementById('erroSenha').classList.add('hidden');
-        document.getElementById('sucessoSenha').classList.add('hidden');
-    }
-
-    function fecharModalSenha() {
-        document.getElementById('modalSenha').classList.add('hidden');
-    }
-
-    function selecionarCor(cor) {
-        document.getElementById('corConta').value = cor;
-        // Remover seleção anterior
-        document.querySelectorAll('[onclick^="selecionarCor"]').forEach(btn => {
-            btn.classList.remove('ring-4', 'ring-offset-2');
-        });
-        // Adicionar seleção atual
-        event.target.classList.add('ring-4', 'ring-offset-2');
-    }
-
-    // Toggle entre campos de conta corrente e cartão
-    function toggleTipoConta() {
-        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-        const camposCorrente = document.getElementById('camposCorrente');
-        const camposCartao = document.getElementById('camposCartao');
-
-        if (tipoSelecionado === 'corrente') {
-            camposCorrente.classList.remove('hidden');
-            camposCartao.classList.add('hidden');
-        } else {
-            camposCorrente.classList.add('hidden');
-            camposCartao.classList.remove('hidden');
-        }
-    }
-
-    async function criarConta() {
-        const nome = document.getElementById('nomeConta').value.trim();
-        const tipoSelecionado = document.querySelector('input[name="tipo_conta"]:checked').value;
-        const cor = document.getElementById('corConta').value;
-
-        let dados = { nome, tipo_conta: tipoSelecionado, cor };
-
-        if (tipoSelecionado === 'corrente') {
-            const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-            dados.saldo_atual = parseFloat(saldoStr) || 0;
-        } else {
-            const limiteStr = document.getElementById('limiteTotal').value.replace(',', '.');
-            dados.limite_total = parseFloat(limiteStr) || 0;
-            dados.dia_fechamento = parseInt(document.getElementById('diaFechamento').value) || 10;
-            dados.dia_vencimento = parseInt(document.getElementById('diaVencimento').value) || 15;
-
-            if (dados.limite_total <= 0) {
-                document.getElementById('erroConta').textContent = 'Limite do cartão deve ser maior que zero';
-                document.getElementById('erroConta').classList.remove('hidden');
-                return;
-            }
-        }
-
-        if (!nome) {
-            document.getElementById('erroConta').textContent = 'Nome é obrigatório';
-            document.getElementById('erroConta').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            console.log('Enviando dados:', dados);
-
-            const response = await fetch('/api/contas', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(dados)
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoConta').textContent = result.message;
-                document.getElementById('sucessoConta').classList.remove('hidden');
-                document.getElementById('formConta').reset();
-                toggleTipoConta(); // Reset visual
-                carregarContas();
-                carregarDados();
-                atualizarResumo();
-                setTimeout(() => {
-                    document.getElementById('sucessoConta').classList.add('hidden');
-                }, 3000);
-            } else {
-                document.getElementById('erroConta').textContent = result.error || 'Erro ao criar conta';
-                document.getElementById('erroConta').classList.remove('hidden');
-            }
-        } catch (error) {
-            console.error('Erro na requisição:', error);
-            document.getElementById('erroConta').textContent = 'Erro ao criar conta: ' + error.message;
-            document.getElementById('erroConta').classList.remove('hidden');
-        }
-    }
-
-    async function editarConta(id) {
-        console.log('Editar conta:', id);
-
-        // Buscar dados da conta
-        try {
-            const response = await fetch('/api/contas');
-            const contas = await response.json();
-            const conta = contas.find(c => c.id === id);
-
-            if (conta) {
-                // Preencher formulário com dados da conta
-                document.getElementById('nomeConta').value = conta.nome;
-                document.getElementById('saldoInicial').value = conta.saldo_atual;
-                document.getElementById('corConta').value = conta.cor;
-
-                // Remover event listener anterior e adicionar novo
-                const form = document.getElementById('formConta');
-                const newForm = form.cloneNode(true);
-                form.parentNode.replaceChild(newForm, form);
-
-                // Adicionar event listener para atualização
-                newForm.addEventListener('submit', async (e) => {
-                    e.preventDefault();
-                    await atualizarConta(id);
-                });
-
-                // Atualizar botão
-                const btnCriar = newForm.querySelector('button[type="submit"]');
-                btnCriar.textContent = 'Atualizar Conta';
-
-                // Scroll para o formulário
-                document.getElementById('nomeConta').scrollIntoView({ behavior: 'smooth' });
-            }
-        } catch (error) {
-            console.error('Erro ao buscar dados da conta:', error);
-        }
-    }
-
-    async function atualizarConta(id) {
-        const nome = document.getElementById('nomeConta').value.trim();
-        const saldoStr = document.getElementById('saldoInicial').value.replace(',', '.');
-        const saldo = parseFloat(saldoStr) || 0;
-        const cor = document.getElementById('corConta').value;
-
-        try {
-            const response = await fetch(`/api/contas/${id}`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ nome, saldo_atual: saldo, cor })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                // Resetar formulário e voltar ao modo de criação
-                resetarFormularioContas();
-
-                // Recarregar contas
-                carregarContas(); // Atualizar lista no modal
-                carregarDados(); // Atualizar resumo e dropdown de transações
-                atualizarResumo();
-            } else {
-                alert('Erro ao atualizar conta: ' + result.error);
-            }
-        } catch (error) {
-            console.error('Erro ao atualizar conta:', error);
-            alert('Erro ao atualizar conta');
-        }
-    }
-
-    function resetarFormularioContas() {
-        // Resetar formulário
-        document.getElementById('formConta').reset();
-
-        // Restaurar event listener original
-        const form = document.getElementById('formConta');
-        const newForm = form.cloneNode(true);
-        form.parentNode.replaceChild(newForm, form);
-
-        // Adicionar event listener para criação
-        newForm.addEventListener('submit', async (e) => {
-            e.preventDefault();
-            await criarConta();
-        });
-
-        // Restaurar botão
-        const btnCriar = newForm.querySelector('button[type="submit"]');
-        btnCriar.textContent = 'Adicionar Conta';
-
-        // Limpar mensagens de erro/sucesso
-        document.getElementById('erroConta').classList.add('hidden');
-        document.getElementById('sucessoConta').classList.add('hidden');
-    }
-
-    async function deletarConta(id) {
-        if (confirm('Tem certeza que deseja deletar esta conta?')) {
-            try {
-                await fetch(`/api/contas/${id}`, { method: 'DELETE' });
-                carregarContas(); // Atualizar lista no modal
-                carregarDados(); // Atualizar resumo e dropdown de transações
-                atualizarResumo();
-            } catch (error) {
-                alert('Erro ao deletar conta');
-            }
-        }
-    }
-
-    async function carregarUsuarios() {
-        try {
-            const response = await fetch('/api/usuarios');
-            const usuarios = await response.json();
-
-            const container = document.getElementById('listaUsuarios');
-            container.innerHTML = usuarios.map(user => `
-            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                <div>
-                    <span class="font-semibold text-slate-800">${user.username}</span>
-                    <span class="text-sm text-slate-600 ml-2">${user.ativo ? '✅ Ativo' : '❌ Inativo'}</span>
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="toggleUsuario(${user.id})" class="px-3 py-1 ${user.ativo ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'} text-white rounded text-sm">
-                        ${user.ativo ? 'Desativar' : 'Ativar'}
-                    </button>
-                    <button onclick="deletarUsuario(${user.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                        🗑️
-                    </button>
-                </div>
-            </div>
-        `).join('');
-        } catch (error) {
-            console.error('Erro ao carregar usuários:', error);
-        }
-    }
-
-    async function criarUsuario() {
-        const username = document.getElementById('novoUsername').value.trim();
-        const senha = document.getElementById('novaSenhaUsuario').value;
-
-        if (!username || !senha) {
-            document.getElementById('erroUsuario').textContent = 'Todos os campos são obrigatórios';
-            document.getElementById('erroUsuario').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            const response = await fetch('/api/usuarios', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ username, senha })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoUsuario').textContent = 'Usuário criado com sucesso!';
-                document.getElementById('sucessoUsuario').classList.remove('hidden');
-                document.getElementById('formUsuario').reset();
-                carregarUsuarios();
-            } else {
-                document.getElementById('erroUsuario').textContent = result.error || 'Erro ao criar usuário';
-                document.getElementById('erroUsuario').classList.remove('hidden');
-            }
-        } catch (error) {
-            document.getElementById('erroUsuario').textContent = 'Erro ao criar usuário';
-            document.getElementById('erroUsuario').classList.remove('hidden');
-        }
-    }
-
-    async function toggleUsuario(id) {
-        try {
-            await fetch(`/api/usuarios/${id}/toggle`, { method: 'POST' });
-            carregarUsuarios();
-        } catch (error) {
-            alert('Erro ao alterar status do usuário');
-        }
-    }
-
-    async function deletarUsuario(id) {
-        if (confirm('Tem certeza que deseja deletar este usuário?')) {
-            try {
-                await fetch(`/api/usuarios/${id}`, { method: 'DELETE' });
-                carregarUsuarios();
-            } catch (error) {
-                alert('Erro ao deletar usuário');
-            }
-        }
-    }
-
-    async function alterarSenha() {
-        const senhaAtual = document.getElementById('senhaAtual').value;
-        const novaSenha = document.getElementById('novaSenha').value;
-        const confirmarSenha = document.getElementById('confirmarSenha').value;
-
-        // Limpar mensagens anteriores
-        document.getElementById('erroSenha').classList.add('hidden');
-        document.getElementById('sucessoSenha').classList.add('hidden');
-
-        if (!senhaAtual || !novaSenha || !confirmarSenha) {
-            document.getElementById('erroSenha').textContent = 'Todos os campos são obrigatórios';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        if (novaSenha !== confirmarSenha) {
-            document.getElementById('erroSenha').textContent = 'Nova senha e confirmação não coincidem';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        if (novaSenha.length < 6) {
-            document.getElementById('erroSenha').textContent = 'Nova senha deve ter pelo menos 6 caracteres';
-            document.getElementById('erroSenha').classList.remove('hidden');
-            return;
-        }
-
-        try {
-            const response = await fetch('/api/change-password', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    senha_atual: senhaAtual,
-                    nova_senha: novaSenha,
-                    confirmar_senha: confirmarSenha
-                })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoSenha').textContent = result.message;
-                document.getElementById('sucessoSenha').classList.remove('hidden');
-                document.getElementById('formSenha').reset();
-                setTimeout(() => {
-                    fecharModalSenha();
-                }, 2000);
-            } else {
-                document.getElementById('erroSenha').textContent = result.error;
-                document.getElementById('erroSenha').classList.remove('hidden');
-            }
-        } catch (error) {
-            document.getElementById('erroSenha').textContent = 'Erro ao alterar senha';
-            document.getElementById('erroSenha').classList.remove('hidden');
-        }
-    }
-
-    // Submeter formulário
-    document.getElementById('formTransacao').addEventListener('submit', async (e) => {
-        e.preventDefault();
-
-        const isParcelamento = document.getElementById('is_parcelamento').checked;
-        const dados = {
-            tipo: document.getElementById('tipo').value,
-            descricao: document.getElementById('descricao').value.trim(),
-            valor: parseFloat(document.getElementById('valor').value),
-            categoria: document.getElementById('categoria').value,
-            conta_id: parseInt(document.getElementById('conta').value),
-            pago: document.getElementById('pago').checked,
-            mes: parseInt(document.getElementById('mesTransacao').value),
-            ano: parseInt(document.getElementById('anoTransacao').value),
-            is_parcelamento: isParcelamento,
-            total_parcelas: isParcelamento ? parseInt(document.getElementById('total_parcelas').value) : 1,
-            valor_total: isParcelamento ? parseFloat(document.getElementById('valor_total').value) : parseFloat(document.getElementById('valor').value)
-        };
-
-        const res = await fetch('/api/transacoes', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(dados)
-        });
-
-        if (res.ok) {
-            // Limpar formulário
-            document.getElementById('formTransacao').reset();
-            document.getElementById('mesTransacao').value = hoje.getMonth() + 1;
-            document.getElementById('anoTransacao').value = hoje.getFullYear();
-            document.getElementById('parcelamento_fields').classList.add('hidden');
-            carregarDados();
-            atualizarResumo();
-        } else {
-            alert('Erro ao adicionar transação!');
-        }
-    });
-
-    // Event listener para formulário de contas
-    document.getElementById('formConta').addEventListener('submit', async (e) => {
-        try {
-            e.preventDefault();
-            await criarConta();
-        } catch (error) {
-            console.error('Erro no formulário de contas:', error);
-        }
-    });
-
-    // Variáveis globais para gráficos
-    let chartCategorias = null;
-    let chartMensal = null;
-    let chartTypeCategoria = 'pie';
-    let chartTypeMensal = 'bar';
-
-    // Função para alternar tipo de gráfico
-    function toggleChartType(tipo) {
-        if (tipo === 'categoria') {
-            chartTypeCategoria = chartTypeCategoria === 'pie' ? 'doughnut' : 'pie';
-            criarGraficoCategorias();
-        } else if (tipo === 'mensal') {
-            chartTypeMensal = chartTypeMensal === 'bar' ? 'line' : 'bar';
-            criarGraficoMensal();
-        }
-    }
-
-    // Função para criar gráfico de categorias
-    async function criarGraficoCategorias() {
-        const ctx = document.getElementById('chartCategorias').getContext('2d');
-
-        // Destruir gráfico anterior se existir
-        if (chartCategorias) {
-            chartCategorias.destroy();
-        }
-
-        try {
-            const mes = document.getElementById('mesSelect').value;
-            const ano = document.getElementById('anoSelect').value;
-
-            const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
-            const dados = await response.json();
-
-            const cores = [
-                '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
-                '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
-            ];
-
-            chartCategorias = new Chart(ctx, {
-                type: chartTypeCategoria,
-                data: {
-                    labels: dados.labels,
-                    datasets: [{
-                        data: dados.values,
-                        backgroundColor: cores.slice(0, dados.labels.length),
-                        borderColor: cores.slice(0, dados.labels.length),
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: {
-                                padding: 20,
-                                usePointStyle: true
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function (context) {
-                                    const valor = context.parsed;
-                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                    const percentual = ((valor / total) * 100).toFixed(1);
-                                    return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        } catch (error) {
-            console.error('Erro ao carregar gráfico de categorias:', error);
-        }
-    }
-
-    // Função para carregar comparativo
-    async function carregarComparativo() {
-        try {
-            const mes = document.getElementById('mesSelect').value;
-            const ano = document.getElementById('anoSelect').value;
-
-            const response = await fetch(`/api/graficos/comparativo?mes=${mes}&ano=${ano}`);
-            const dados = await response.json();
-
-            const container = document.getElementById('comparativoCards');
-
-            // Calcular variações
-            const variacaoReceitas = calcularVariacao(dados.atual.receitas, dados.anterior.receitas);
-            const variacaoDespesas = calcularVariacao(dados.atual.despesas, dados.anterior.despesas);
-            const variacaoEconomia = calcularVariacao(dados.atual.receitas - dados.atual.despesas, dados.anterior.receitas - dados.anterior.despesas);
-
-            container.innerHTML = `
-            <div class="bg-gradient-to-r from-green-50 to-green-100 rounded-lg p-6 border-2 border-green-200">
-                <div class="flex items-center justify-between mb-4">
-                    <h4 class="text-lg font-semibold text-green-800">💰 Receitas</h4>
-                    <div class="flex items-center gap-2">
-                        <span class="text-2xl">${variacaoReceitas.icone}</span>
-                        <span class="text-sm font-medium ${variacaoReceitas.cor}">${variacaoReceitas.percentual}</span>
+    // Renderizar contas em grid compacto
+    const contasHtml = contas.map(conta => {
+        const inicial = conta.nome.charAt(0).toUpperCase();
+        const saldoColor = conta.saldo >= 0 ? "text-green-700 dark:text-green-400" : "text-red-700 dark:text-red-400";
+        const corConta = conta.cor || '#3B82F6';
+
+        return `
+            <div class="relative overflow-hidden rounded-lg bg-slate-50 dark:bg-slate-800 border-2 border-slate-300 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-400 transition-all shadow-sm">
+                <div class="absolute top-0 left-0 w-full h-1" style="background: ${corConta};"></div>
+                <div class="p-4">
+                    <div class="flex items-center gap-2 mb-2">
+                        <div class="w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-sm" style="background: ${corConta};">
+                            ${inicial}
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <p class="font-semibold text-slate-900 dark:text-white text-sm truncate">${conta.nome}</p>
+                            <p class="text-xs text-slate-600 dark:text-slate-400">${conta.tipo || 'Corrente'}</p>
+                        </div>
                     </div>
-                </div>
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-green-600">Este mês:</span>
-                        <span class="font-bold text-green-700">${formatarMoeda(dados.atual.receitas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-green-600">Mês anterior:</span>
-                        <span class="font-medium text-green-600">${formatarMoeda(dados.anterior.receitas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center pt-2 border-t border-green-200">
-                        <span class="text-sm font-medium text-green-700">Diferença:</span>
-                        <span class="font-bold ${variacaoReceitas.cor}">${variacaoReceitas.diferenca}</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="bg-gradient-to-r from-red-50 to-red-100 rounded-lg p-6 border-2 border-red-200">
-                <div class="flex items-center justify-between mb-4">
-                    <h4 class="text-lg font-semibold text-red-800">💸 Despesas</h4>
-                    <div class="flex items-center gap-2">
-                        <span class="text-2xl">${variacaoDespesas.icone}</span>
-                        <span class="text-sm font-medium ${variacaoDespesas.cor}">${variacaoDespesas.percentual}</span>
-                    </div>
-                </div>
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-red-600">Este mês:</span>
-                        <span class="font-bold text-red-700">${formatarMoeda(dados.atual.despesas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-red-600">Mês anterior:</span>
-                        <span class="font-medium text-red-600">${formatarMoeda(dados.anterior.despesas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center pt-2 border-t border-red-200">
-                        <span class="text-sm font-medium text-red-700">Diferença:</span>
-                        <span class="font-bold ${variacaoDespesas.cor}">${variacaoDespesas.diferenca}</span>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="bg-gradient-to-r from-blue-50 to-blue-100 rounded-lg p-6 border-2 border-blue-200">
-                <div class="flex items-center justify-between mb-4">
-                    <h4 class="text-lg font-semibold text-blue-800">📊 Economia</h4>
-                    <div class="flex items-center gap-2">
-                        <span class="text-2xl">${variacaoEconomia.icone}</span>
-                        <span class="text-sm font-medium ${variacaoEconomia.cor}">${variacaoEconomia.percentual}</span>
-                    </div>
-                </div>
-                <div class="space-y-2">
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-blue-600">Este mês:</span>
-                        <span class="font-bold text-blue-700">${formatarMoeda(dados.atual.receitas - dados.atual.despesas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center">
-                        <span class="text-sm text-blue-600">Mês anterior:</span>
-                        <span class="font-medium text-blue-600">${formatarMoeda(dados.anterior.receitas - dados.anterior.despesas)}</span>
-                    </div>
-                    <div class="flex justify-between items-center pt-2 border-t border-blue-200">
-                        <span class="text-sm font-medium text-blue-700">Diferença:</span>
-                        <span class="font-bold ${variacaoEconomia.cor}">${variacaoEconomia.diferenca}</span>
-                    </div>
+                    <p class="font-bold ${saldoColor} text-lg">${formatCurrency(conta.saldo)}</p>
                 </div>
             </div>
         `;
-        } catch (error) {
-            console.error('Erro ao carregar comparativo:', error);
-        }
+    }).join('');
+
+    return `<div class="grid grid-cols-2 md:grid-cols-4 gap-4">${contasHtml}</div>`;
+}
+
+// ===== DATA LOADING =====
+async function loadPlanInfo() {
+    try {
+        const data = await fetch('/api/user/plan').then(r => r.json());
+        return data;
+    } catch (e) {
+        LOG.warn('Erro ao carregar info do plano:', e);
+        return null;
     }
+}
 
-    // Função para calcular variação
-    function calcularVariacao(atual, anterior) {
-        if (anterior === 0) {
-            return {
-                percentual: 'N/A',
-                diferenca: formatarMoeda(atual),
-                icone: '📊',
-                cor: 'text-gray-600'
-            };
+async function loadResumo() {
+    const container = document.getElementById("resumo-content");
+    if (!container) return;
+
+    container.innerHTML = '<div class="flex justify-center items-center h-64"><div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div></div>';
+
+    try {
+        // Carregar info do plano
+        const planInfo = await loadPlanInfo();
+
+        const now = new Date();
+        const mes = now.getMonth() + 1;
+        const ano = now.getFullYear();
+        const data = await fetch(`/api/resumo?mes=${mes}&ano=${ano}`).then(r => r.json());
+
+        // Backend retorna: { receitas, despesas, economia, saldo, contas }
+        const receitas = Number(data.receitas ?? 0);
+        const despesas = Number(data.despesas ?? 0);
+        const economia = Number(data.economia ?? (receitas - despesas));
+        const saldo = Number(data.saldo ?? 0);
+
+        const economiaGradient = economia >= 0 ? "from-blue-500 to-cyan-600" : "from-orange-500 to-red-600";
+
+        // Card do plano
+        let planCard = '';
+        if (planInfo) {
+            const isPro = planInfo.plan === 'pro';
+            const planName = isPro ? '💎 PRO' : '🆓 FREE';
+            const planColor = isPro ? 'from-yellow-500 to-amber-600' : 'from-slate-500 to-slate-600';
+
+            let statusMsg = '';
+            if (planInfo.is_trial && planInfo.expires_at) {
+                const daysLeft = Math.ceil((new Date(planInfo.expires_at) - new Date()) / (1000 * 60 * 60 * 24));
+                statusMsg = `<p class="text-xs text-slate-600 dark:text-slate-400 mt-1">Trial: ${daysLeft} dias restantes</p>`;
+            }
+
+            // Progresso de uso (transações do mês)
+            let usageBar = '';
+            if (!isPro && planInfo.limits.transacoes_mes_max) {
+                const current = planInfo.usage.transacoes_mes || 0;
+                const max = planInfo.limits.transacoes_mes_max;
+                const percent = Math.min((current / max) * 100, 100);
+                const barColor = percent > 80 ? 'bg-red-500' : percent > 60 ? 'bg-yellow-500' : 'bg-green-500';
+
+                usageBar = `
+                    <div class="mt-3">
+                        <div class="flex justify-between text-xs text-slate-600 dark:text-slate-400 mb-1">
+                            <span>Transações este mês</span>
+                            <span>${current}/${max}</span>
+                        </div>
+                        <div class="w-full bg-slate-200 dark:bg-slate-700 rounded-full h-2">
+                            <div class="${barColor} h-2 rounded-full transition-all" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            planCard = `
+                <div class="bg-gradient-to-r ${planColor} rounded-xl p-6 text-white shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <div class="flex-1">
+                            <div class="flex items-center gap-2 mb-1">
+                                <h3 class="text-xl font-bold">${planName}</h3>
+                                ${isPro ? '<span class="text-xs bg-white/20 px-2 py-1 rounded">Ilimitado</span>' : ''}
+                            </div>
+                            ${statusMsg}
+                            ${usageBar}
+                        </div>
+                        ${!isPro ? '<button onclick="upgradeToPro()" class="px-4 py-2 bg-white text-slate-800 rounded-lg font-medium hover:bg-slate-100 transition-colors text-sm whitespace-nowrap ml-4">Upgrade →</button>' : ''}
+                    </div>
+                </div>
+            `;
         }
 
-        const variacao = ((atual - anterior) / anterior) * 100;
-        const diferenca = atual - anterior;
+        const cards = `
+            ${planCard}
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 my-6">
+                ${cardModerno("Receitas", receitas, "💰", "from-green-600 to-emerald-600")}
+                ${cardModerno("Despesas", despesas, "💸", "from-rose-600 to-red-600")}
+                ${cardModerno("Economia", economia, "📊", economiaGradient)}
+                ${cardModerno("Saldo Total", saldo, "💎", "from-purple-600 to-indigo-600")}
+            </div>
+        `;
 
-        let icone, cor;
-        if (variacao > 0) {
-            icone = '📈';
-            cor = 'text-green-600';
-        } else if (variacao < 0) {
-            icone = '📉';
-            cor = 'text-red-600';
-        } else {
-            icone = '➡️';
-            cor = 'text-gray-600';
-        }
+        STATE.contas = (data.contas || []).map(c => ({
+            ...c,
+            saldo: typeof c.saldo_atual === 'number' ? c.saldo_atual : Number(c.saldo_atual || 0)
+        }));
+        const contasHtml = renderContasTableModerna(STATE.contas);
 
-        return {
-            percentual: `${variacao > 0 ? '+' : ''}${variacao.toFixed(1)}%`,
-            diferenca: `${variacao > 0 ? '+' : ''}${formatarMoeda(diferenca)}`,
-            icone,
-            cor
-        };
-    }
-
-    // Função para criar gráfico mensal
-    async function criarGraficoMensal() {
-        const ctx = document.getElementById('chartMensal').getContext('2d');
-
-        // Destruir gráfico anterior se existir
-        if (chartMensal) {
-            chartMensal.destroy();
-        }
-
+        // Top categorias do mês (usa mesmo endpoint dos relatórios)
+        let categoriasHtml = '<div class="text-slate-600 dark:text-slate-400">Sem dados de categorias.</div>';
         try {
-            const ano = document.getElementById('anoSelect').value;
+            const now2 = new Date();
+            const mes2 = now2.getMonth() + 1;
+            const ano2 = now2.getFullYear();
+            const categorias = await fetch(`/api/graficos/categorias?mes=${mes2}&ano=${ano2}`).then(r => r.json());
+            if (categorias && Array.isArray(categorias.labels) && Array.isArray(categorias.values)) {
+                const pares = categorias.labels.map((label, i) => ({ label, value: categorias.values[i] || 0 }))
+                    .sort((a, b) => b.value - a.value)
+                    .slice(0, 5);
+                categoriasHtml = `
+                    <ul class="divide-y divide-slate-200 dark:divide-slate-700">
+                        ${pares.map(p => `
+                            <li class="flex items-center justify-between py-2">
+                                <span class="text-slate-700 dark:text-slate-300">${p.label}</span>
+                                <span class="font-semibold text-slate-900 dark:text-white">${formatCurrency(Number(p.value || 0))}</span>
+                            </li>
+                        `).join('')}
+                    </ul>
+                `;
+            }
+        } catch { }
 
-            const response = await fetch(`/api/graficos/mensal?ano=${ano}`);
-            const dados = await response.json();
+        // Ações rápidas e mini tendência
+        const quickActions = `
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex gap-2">
+                    <button data-qa="receita" class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm">+ Receita</button>
+                    <button data-qa="despesa" class="px-3 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-sm">+ Despesa</button>
+                </div>
+                <div class="hidden md:flex items-center gap-3 text-slate-600 dark:text-slate-300 text-sm">
+                    <span>📉 Tendência 12 meses</span>
+                </div>
+            </div>`;
 
-            chartMensal = new Chart(ctx, {
-                type: chartTypeMensal,
-                data: {
-                    labels: dados.labels,
-                    datasets: [
-                        {
-                            label: 'Receitas',
-                            data: dados.receitas,
-                            backgroundColor: 'rgba(16, 185, 129, 0.2)',
-                            borderColor: '#10B981',
-                            borderWidth: 2,
-                            tension: 0.4
-                        },
-                        {
-                            label: 'Despesas',
-                            data: dados.despesas,
-                            backgroundColor: 'rgba(239, 68, 68, 0.2)',
-                            borderColor: '#EF4444',
-                            borderWidth: 2,
-                            tension: 0.4
-                        }
-                    ]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'top',
-                            labels: {
-                                padding: 20,
-                                usePointStyle: true
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function (context) {
-                                    return `${context.dataset.label}: R$ ${context.parsed.y.toFixed(2)}`;
-                                }
-                            }
-                        }
-                    },
-                    scales: {
-                        y: {
-                            beginAtZero: true,
-                            ticks: {
-                                callback: function (value) {
-                                    return 'R$ ' + value.toFixed(2);
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        } catch (error) {
-            console.error('Erro ao carregar gráfico mensal:', error);
-        }
-    }
+        const miniTrend = `<div class="w-full mb-6"><canvas id="mini-trend" height="60"></canvas></div>`;
 
-    // Funções do modal de metas
-    function abrirModalMetas() {
-        document.getElementById('modalMetas').classList.remove('hidden');
-        document.getElementById('formMeta').reset();
-        document.getElementById('erroMeta').classList.add('hidden');
-        document.getElementById('sucessoMeta').classList.add('hidden');
-        carregarListaMetas();
-    }
+        container.innerHTML = `
+            ${quickActions}
+            ${miniTrend}
+            ${cards}
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-slate-50 dark:bg-slate-800 rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 p-8">
+                    <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-2">
+                        <span>🏦</span> Minhas Contas
+                    </h3>
+                    <div class="space-y-3">
+                        ${contasHtml}
+                    </div>
+                </div>
+                <div class="bg-slate-50 dark:bg-slate-800 rounded-xl shadow-lg border border-slate-300 dark:border-slate-700 p-8">
+                    <h3 class="text-xl font-bold text-slate-900 dark:text-white mb-6 flex items-center gap-2">
+                        <span>🍕</span> Top categorias do mês
+                    </h3>
+                    ${categoriasHtml}
+                </div>
+            </div>
+        `;
 
-    function fecharModalMetas() {
-        document.getElementById('modalMetas').classList.add('hidden');
-    }
-
-    // Função para carregar metas
-    async function carregarMetas() {
+        // carregar mini tendência
         try {
-            const response = await fetch('/api/metas');
-            const metas = await response.json();
+            const mensal = await fetch(`/api/graficos/mensal?ano=${ano}`).then(r => r.json());
+            drawMiniTrend('mini-trend', mensal.labels, mensal.receitas, mensal.despesas);
+        } catch { }
+    } catch (error) {
+        container.innerHTML = `
+            <div class="bg-red-50 dark:bg-red-900/20 rounded-xl p-8 text-center">
+                <p class="text-6xl mb-4">⚠️</p>
+                <p class="text-red-600 dark:text-red-400">${error.message}</p>
+            </div>
+        `;
+    }
+}
 
-            const container = document.getElementById('metasContainer');
+function drawMiniTrend(canvasId, labels, receitas, despesas) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+    new Chart(ctx, {
+        type: 'line',
+        data: {
+            labels,
+            datasets: [
+                { label: 'Receitas', data: receitas, borderColor: '#10b981', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderWidth: 2 },
+                { label: 'Despesas', data: despesas, borderColor: '#ef4444', backgroundColor: 'transparent', tension: 0.3, pointRadius: 0, borderWidth: 2 }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+                x: { display: false },
+                y: { display: false }
+            },
+            elements: { line: { borderJoinStyle: 'round' } }
+        }
+    });
+}
 
-            if (metas.length === 0) {
-                container.innerHTML = `
-                <div class="col-span-full text-center py-8">
-                    <div class="text-6xl mb-4">🎯</div>
-                    <h3 class="text-lg font-semibold text-slate-600 mb-2">Nenhuma meta criada</h3>
-                    <p class="text-slate-500 mb-4">Crie sua primeira meta de economia!</p>
-                    <button onclick="abrirModalMetas()" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors">
-                        ➕ Criar Meta
+async function loadContas() {
+    const container = document.getElementById("contas-content");
+    if (!container) return;
+
+    container.innerHTML = '<div class="flex justify-center items-center h-64"><div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div></div>';
+
+    try {
+        const contas = await fetch("/api/contas").then(r => r.json());
+
+        // Atualiza STATE.contas para alimentar selects do modal de transação
+        try {
+            STATE.contas = (contas || []).map(c => ({
+                ...c,
+                saldo: typeof c.saldo_atual === 'number' ? c.saldo_atual : Number(c.saldo_atual || 0)
+            }));
+        } catch { }
+
+        if (!contas || contas.length === 0) {
+            container.innerHTML = `
+                <div class="text-center py-12">
+                    <p class="text-6xl mb-4">🏦</p>
+                    <p class="text-slate-600 dark:text-slate-400 mb-4">Nenhuma conta cadastrada</p>
+                    <button data-btn-primeira-conta class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors">
+                        + Adicionar Primeira Conta
                     </button>
                 </div>
             `;
-                return;
-            }
+            return;
+        }
 
-            container.innerHTML = metas.map(meta => {
-                const progresso = (meta.valor_atual / meta.valor_alvo) * 100;
-                const diasRestantes = Math.ceil((new Date(meta.data_limite) - new Date()) / (1000 * 60 * 60 * 24));
-                const status = progresso >= 100 ? 'concluida' : diasRestantes < 0 ? 'atrasada' : 'ativa';
+        // Renderizar lista de contas com ações
+        const contasHtml = contas.map(conta => {
+            const inicial = conta.nome.charAt(0).toUpperCase();
+            const saldoColor = conta.saldo_atual >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400";
+            const corConta = conta.cor || '#3B82F6';
+            const tipo = conta.tipo_conta === 'cartao' ? 'Cartão de Crédito' : 'Conta Corrente';
 
-                let statusClass, statusIcon, statusText;
-                if (status === 'concluida') {
-                    statusClass = 'bg-green-100 border-green-300';
-                    statusIcon = '🎉';
-                    statusText = 'Concluída';
-                } else if (status === 'atrasada') {
-                    statusClass = 'bg-red-100 border-red-300';
-                    statusIcon = '⚠️';
-                    statusText = 'Atrasada';
-                } else {
-                    statusClass = 'bg-blue-100 border-blue-300';
-                    statusIcon = '🎯';
-                    statusText = 'Ativa';
-                }
-
-                return `
-                <div class="bg-white rounded-lg shadow-md p-6 border-2 ${statusClass} hover:shadow-lg transition-shadow">
-                    <div class="flex items-start justify-between mb-4">
+            return `
+                <div class="flex items-center justify-between p-4 bg-slate-50 dark:bg-slate-800 rounded-lg border-2 border-slate-200 dark:border-slate-700 hover:border-blue-500 dark:hover:border-blue-400 transition-all">
+                    <div class="flex items-center gap-3 flex-1">
+                        <div class="w-12 h-12 rounded-full flex items-center justify-center text-white font-bold" style="background: ${corConta};">
+                            ${inicial}
+                        </div>
                         <div class="flex-1">
-                            <h4 class="text-lg font-semibold text-slate-800 mb-1">${meta.nome}</h4>
-                            <p class="text-sm text-slate-600">${meta.categoria}</p>
-                        </div>
-                        <div class="flex items-center gap-2">
-                            <span class="text-2xl">${statusIcon}</span>
-                            <span class="text-xs px-2 py-1 bg-white rounded-full text-slate-600">${statusText}</span>
+                            <p class="font-semibold text-slate-900 dark:text-white">${conta.nome}</p>
+                            <p class="text-sm text-slate-600 dark:text-slate-400">${tipo}</p>
                         </div>
                     </div>
-                    
-                    <div class="mb-4">
-                        <div class="flex justify-between text-sm text-slate-600 mb-2">
-                            <span>Progresso</span>
-                            <span>${progresso.toFixed(1)}%</span>
-                        </div>
-                        <div class="w-full bg-slate-200 rounded-full h-3">
-                            <div class="bg-gradient-to-r from-purple-500 to-purple-600 h-3 rounded-full transition-all duration-300" 
-                                 style="width: ${Math.min(progresso, 100)}%"></div>
-                        </div>
-                    </div>
-                    
-                    <div class="space-y-2 text-sm">
-                        <div class="flex justify-between">
-                            <span class="text-slate-600">Valor atual:</span>
-                            <span class="font-semibold text-slate-800">${formatarMoeda(meta.valor_atual)}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-600">Valor alvo:</span>
-                            <span class="font-semibold text-slate-800">${formatarMoeda(meta.valor_alvo)}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-600">Restante:</span>
-                            <span class="font-semibold text-purple-600">${formatarMoeda(meta.valor_alvo - meta.valor_atual)}</span>
-                        </div>
-                        <div class="flex justify-between">
-                            <span class="text-slate-600">Data limite:</span>
-                            <span class="font-medium text-slate-800">${new Date(meta.data_limite).toLocaleDateString('pt-BR')}</span>
-                        </div>
-                        ${diasRestantes > 0 ? `
-                            <div class="flex justify-between">
-                                <span class="text-slate-600">Dias restantes:</span>
-                                <span class="font-medium text-blue-600">${diasRestantes} dias</span>
-                            </div>
-                        ` : ''}
-                    </div>
-                    
-                    <div class="flex gap-2 mt-4">
-                        <button onclick="editarMeta(${meta.id})" class="flex-1 px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                            ✏️ Editar
+                    <div class="flex items-center gap-4">
+                        <button 
+                            class="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors text-sm"
+                            title="Nova transação"
+                            data-tx-open
+                            data-conta-id="${conta.id}"
+                            data-conta-tipo="${conta.tipo_conta}">
+                            ${conta.tipo_conta === 'cartao' ? '+ Compra' : '+ Transação'}
                         </button>
-                        <button onclick="deletarMeta(${meta.id})" class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
+                        <div class="text-right">
+                            <p class="text-xs text-slate-600 dark:text-slate-400 mb-1">Saldo</p>
+                            <input 
+                                type="number" 
+                                step="0.01" 
+                                value="${conta.saldo_atual}" 
+                                data-conta-id="${conta.id}"
+                                data-input-saldo
+                                class="w-32 px-2 py-1 text-right font-bold ${saldoColor} bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 rounded focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                        </div>
+                        <button 
+                            data-btn-excluir="${conta.id}"
+                            data-conta-nome="${conta.nome}"
+                            class="px-3 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg transition-colors"
+                            title="Excluir conta">
                             🗑️
                         </button>
                     </div>
                 </div>
             `;
-            }).join('');
-        } catch (error) {
-            console.error('Erro ao carregar metas:', error);
-        }
-    }
+        }).join('');
 
-    // Função para carregar lista de metas no modal
-    async function carregarListaMetas() {
-        try {
-            const response = await fetch('/api/metas');
-            const metas = await response.json();
-
-            const container = document.getElementById('listaMetas');
-            container.innerHTML = metas.map(meta => `
-            <div class="flex items-center justify-between p-3 bg-slate-50 rounded-lg">
-                <div class="flex-1">
-                    <span class="font-semibold text-slate-800">${meta.nome}</span>
-                    <span class="text-sm text-slate-600 ml-2">${formatarMoeda(meta.valor_atual)} / ${formatarMoeda(meta.valor_alvo)}</span>
+        // Montar também a seção de transações do mês
+        const now = new Date();
+        const mes = now.getMonth() + 1;
+        const ano = now.getFullYear();
+        container.innerHTML = `
+            <div class="space-y-3">${contasHtml}</div>
+            <div class="mt-8 bg-slate-50 dark:bg-slate-800 rounded-xl border border-slate-300 dark:border-slate-700">
+                <div class="p-4 border-b border-slate-300 dark:border-slate-700 flex items-center justify-between">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <span>🧾</span> Transações do mês
+                    </h3>
+                    <span class="text-sm text-slate-600 dark:text-slate-400">${String(mes).padStart(2, '0')}/${ano}</span>
                 </div>
-                <div class="flex gap-2">
-                    <button onclick="editarMeta(${meta.id})" class="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-sm">
-                        ✏️
-                    </button>
-                    <button onclick="deletarMeta(${meta.id})" class="px-3 py-1 bg-red-600 hover:bg-red-700 text-white rounded text-sm">
-                        🗑️
-                    </button>
+                <div id="contas-transacoes" class="p-4">
+                    <div class="flex justify-center items-center h-20"><div class="animate-spin rounded-full h-8 w-8 border-b-4 border-blue-600"></div></div>
                 </div>
             </div>
-        `).join('');
-        } catch (error) {
-            console.error('Erro ao carregar lista de metas:', error);
-        }
-    }
+        `;
 
-    // Função para criar meta
-    async function criarMeta() {
-        const nome = document.getElementById('nomeMeta').value.trim();
-        const valorAlvo = parseFloat(document.getElementById('valorAlvo').value);
-        const dataLimite = document.getElementById('dataLimite').value;
-        const categoria = document.getElementById('categoriaMeta').value;
-        const descricao = document.getElementById('descricaoMeta').value.trim();
-
-        if (!nome || !valorAlvo || !dataLimite) {
-            document.getElementById('erroMeta').textContent = 'Nome, valor alvo e data limite são obrigatórios';
-            document.getElementById('erroMeta').classList.remove('hidden');
-            return;
-        }
-
-        if (valorAlvo <= 0) {
-            document.getElementById('erroMeta').textContent = 'Valor alvo deve ser maior que zero';
-            document.getElementById('erroMeta').classList.remove('hidden');
-            return;
-        }
-
+        // Buscar e renderizar transações do mês
         try {
-            const response = await fetch('/api/metas', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    nome,
-                    valor_alvo: valorAlvo,
-                    data_limite: dataLimite,
-                    categoria,
-                    descricao
-                })
-            });
-
-            const result = await response.json();
-
-            if (result.success) {
-                document.getElementById('sucessoMeta').textContent = 'Meta criada com sucesso!';
-                document.getElementById('sucessoMeta').classList.remove('hidden');
-                document.getElementById('formMeta').reset();
-                carregarListaMetas();
-                carregarMetas();
-            } else {
-                document.getElementById('erroMeta').textContent = result.error || 'Erro ao criar meta';
-                document.getElementById('erroMeta').classList.remove('hidden');
-            }
-        } catch (error) {
-            document.getElementById('erroMeta').textContent = 'Erro ao criar meta';
-            document.getElementById('erroMeta').classList.remove('hidden');
+            const trans = await fetch(`/api/transacoes?mes=${mes}&ano=${ano}`).then(r => r.json());
+            const txContainer = document.getElementById('contas-transacoes');
+            if (txContainer) txContainer.innerHTML = renderTransacoesList(trans || []);
+        } catch (e) {
+            const txContainer = document.getElementById('contas-transacoes');
+            if (txContainer) txContainer.innerHTML = `<p class="text-red-600 dark:text-red-400">${e.message}</p>`;
         }
+    } catch (error) {
+        container.innerHTML = `
+            <div class="bg-red-50 dark:bg-red-900/20 rounded-xl p-8 text-center">
+                <p class="text-6xl mb-4">⚠️</p>
+                <p class="text-red-600 dark:text-red-400">${error.message}</p>
+            </div>
+        `;
     }
+}
 
-    // Event listener para formulário de metas
-    document.getElementById('formMeta').addEventListener('submit', async (e) => {
-        try {
-            e.preventDefault();
-            await criarMeta();
-        } catch (error) {
-            console.error('Erro no formulário de metas:', error);
-        }
-    });
-
-    // Tratamento global de erros
-    window.addEventListener('error', (event) => {
-        console.error('Erro global:', event.error);
-    });
-
-    window.addEventListener('unhandledrejection', (event) => {
-        console.error('Promise rejeitada:', event.reason);
-    });
-
-    // Carregar nome do usuário
-    async function carregarNomeUsuario() {
-        try {
-            const response = await fetch('/api/user-info');
-            if (response.ok) {
-                const data = await response.json();
-                document.getElementById('usernameDisplay').textContent = data.username;
-
-                // Mostrar botão admin apenas para admin
-                if (data.username === 'admin') {
-                    document.getElementById('btnAdmin').classList.remove('hidden');
-                }
-            }
-        } catch (error) {
-            console.error('Erro ao carregar nome do usuário:', error);
-        }
+function renderTransacoesList(transacoes) {
+    if (!transacoes || transacoes.length === 0) {
+        return `<p class="text-slate-600 dark:text-slate-400">Sem transações registradas neste mês.</p>`;
     }
+    return `
+        <ul class="divide-y divide-slate-200 dark:divide-slate-700">
+            ${transacoes.map(t => {
+        const sinal = t.tipo === 'receita' ? '+' : '-';
+        const cor = t.tipo === 'receita' ? 'text-emerald-600 dark:text-emerald-400' : 'text-rose-600 dark:text-rose-400';
+        const pagoBadge = t.pago ? '<span class="ml-2 text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300">pago</span>' : '<span class="ml-2 text-xs px-2 py-0.5 rounded bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300">pendente</span>';
+        return `
+                    <li class="py-3 flex items-center gap-3">
+                        <div class="flex-1 min-w-0">
+                            <p class="font-medium text-slate-900 dark:text-white truncate">${t.descricao} ${pagoBadge}</p>
+                            <p class="text-sm text-slate-600 dark:text-slate-400 truncate">${t.categoria || ''} · ${t.conta_nome || ''}</p>
+                        </div>
+                        <div class="text-right">
+                            <p class="font-semibold ${cor}">${sinal} ${formatCurrency(Number(t.valor || 0))}</p>
+                            <div class="flex gap-2 justify-end mt-2">
+                                <button data-tx-toggle="${t.id}" class="px-2 py-1 text-xs border border-slate-300 dark:border-slate-600 rounded hover:bg-slate-50 dark:hover:bg-slate-700">${t.pago ? 'Desmarcar' : 'Marcar pago'}</button>
+                                <button data-tx-delete="${t.id}" class="px-2 py-1 text-xs bg-red-600 hover:bg-red-700 text-white rounded">Excluir</button>
+                            </div>
+                        </div>
+                    </li>
+                `;
+    }).join('')}
+        </ul>
+    `;
+}
 
-    // ===== FUNÇÕES BÁSICAS =====
-
-    // Função para atualizar resumo quando houver mudanças
-    function atualizarResumo() {
-        // Se estivermos na aba de resumo, recarregar
-        if (document.getElementById('content-resumo').classList.contains('active')) {
-            carregarResumo();
-        }
-    }
-
-    // ===== FUNÇÕES DO SISTEMA DE ABAS =====
-
-    // Função para trocar de aba
-    function switchTab(tabName) {
-        // Remover active de todos os botões e conteúdos
-        document.querySelectorAll('.tab-button').forEach(btn => {
-            btn.classList.remove('active');
-        });
-        document.querySelectorAll('.tab-content').forEach(content => {
-            content.classList.remove('active');
+// ===== GERENCIAMENTO DE CONTAS =====
+async function atualizarSaldoConta(id, novoSaldo) {
+    try {
+        await fetchWithCSRF(`/api/contas/${id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ saldo_atual: parseFloat(novoSaldo) })
         });
 
-        // Adicionar active no botão e conteúdo selecionado
-        document.getElementById(`tab-${tabName}`).classList.add('active');
-        document.getElementById(`content-${tabName}`).classList.add('active');
-
-        // Carregar dados específicos da aba
-        if (tabName === 'resumo') {
-            carregarResumo();
-        } else if (tabName === 'investimentos') {
-            carregarInvestimentos();
-        } else if (tabName === 'relatorios') {
-            carregarComparativo();
-            criarGraficoCategorias();
-            criarGraficoMensal();
-            carregarMetas();
-        }
-    }
-
-    // Função para carregar dados do resumo
-    async function carregarResumo() {
-        try {
-            const res = await fetch('/api/resumo');
-            const resumo = await res.json();
-
-            // Atualizar cards do resumo
-            document.getElementById('resumo-totalReceitas').textContent = formatarMoeda(resumo.receitas);
-            document.getElementById('resumo-totalDespesas').textContent = formatarMoeda(resumo.despesas);
-            document.getElementById('resumo-totalEconomia').textContent = formatarMoeda(resumo.economia);
-            document.getElementById('resumo-saldoAtual').textContent = formatarMoeda(resumo.saldo);
-
-            // Dashboard de contas (resumido)
-            const containerResumo = document.getElementById('resumo-dashboardContas');
-            if (resumo.contas && resumo.contas.length > 0) {
-                containerResumo.innerHTML = resumo.contas.slice(0, 4).map(conta => `
-                <div class="bg-white p-4 rounded-lg border-2 shadow-sm hover:shadow-md transition-shadow">
-                    <div class="flex items-center justify-between mb-2">
-                        <h4 class="font-semibold text-slate-800 text-sm">${conta.nome}</h4>
-                        <div class="w-3 h-3 rounded-full" style="background-color: ${conta.cor}"></div>
-                    </div>
-                    <p class="text-xl font-bold ${conta.saldo_atual >= 0 ? 'text-green-600' : 'text-red-600'}">
-                        ${formatarMoeda(conta.saldo_atual)}
-                    </p>
-                </div>
-            `).join('');
-            }
-
-            // Últimas 5 transações
-            const resTransacoes = await fetch('/api/transacoes');
-            const transacoes = await resTransacoes.json();
-            const ultimas = transacoes.slice(0, 5);
-
-            const containerTransacoes = document.getElementById('resumo-ultimasTransacoes');
-            if (ultimas.length > 0) {
-                containerTransacoes.innerHTML = ultimas.map(t => `
-                <div class="flex items-center justify-between p-3 rounded-lg ${t.tipo === 'receita' ? 'bg-green-50' : 'bg-red-50'} border">
-                    <div class="flex-1">
-                        <span class="font-semibold text-slate-800 text-sm">${t.descricao}</span>
-                        <span class="text-xs px-2 py-1 bg-slate-200 text-slate-700 rounded-full ml-2">${t.categoria}</span>
-                    </div>
-                    <span class="font-bold ${t.tipo === 'receita' ? 'text-green-700' : 'text-red-700'}">
-                        ${formatarMoeda(t.valor)}
-                    </span>
-                </div>
-            `).join('');
-            } else {
-                containerTransacoes.innerHTML = '<p class="text-slate-400 text-center py-4">Nenhuma transação</p>';
-            }
-
-            // Gráfico de categorias (resumo)
-            criarGraficoResumo();
-        } catch (error) {
-            console.error('Erro ao carregar resumo:', error);
-        }
-    }
-
-    // Criar gráfico do resumo
-    let chartResumo = null;
-    async function criarGraficoResumo() {
-        const ctx = document.getElementById('resumo-chartCategorias');
-        if (!ctx) return;
-
-        if (chartResumo) {
-            chartResumo.destroy();
+        // Feedback visual
+        const input = document.querySelector(`input[data-conta-id="${id}"]`);
+        if (input) {
+            input.classList.add('ring-2', 'ring-green-500');
+            setTimeout(() => input.classList.remove('ring-2', 'ring-green-500'), 1000);
         }
 
-        try {
-            const mes = new Date().getMonth() + 1;
-            const ano = new Date().getFullYear();
-
-            const response = await fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`);
-            const dados = await response.json();
-
-            const cores = [
-                '#3B82F6', '#10B981', '#F59E0B', '#EF4444', '#8B5CF6',
-                '#F97316', '#06B6D4', '#EC4899', '#84CC16', '#F43F5E'
-            ];
-
-            chartResumo = new Chart(ctx.getContext('2d'), {
-                type: 'pie',
-                data: {
-                    labels: dados.labels,
-                    datasets: [{
-                        data: dados.values,
-                        backgroundColor: cores.slice(0, dados.labels.length),
-                        borderColor: cores.slice(0, dados.labels.length),
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    plugins: {
-                        legend: {
-                            position: 'bottom',
-                            labels: {
-                                padding: 15,
-                                usePointStyle: true,
-                                font: { size: 11 }
-                            }
-                        },
-                        tooltip: {
-                            callbacks: {
-                                label: function (context) {
-                                    const valor = context.parsed;
-                                    const total = context.dataset.data.reduce((a, b) => a + b, 0);
-                                    const percentual = ((valor / total) * 100).toFixed(1);
-                                    return `${context.label}: R$ ${valor.toFixed(2)} (${percentual}%)`;
-                                }
-                            }
-                        }
-                    }
-                }
-            });
-        } catch (error) {
-            console.error('Erro ao carregar gráfico de categorias:', error);
+        // Recarregar resumo se estiver na tab
+        const resumoPanel = document.querySelector('[data-tab-panel="resumo"]');
+        if (resumoPanel && resumoPanel.classList.contains('active')) {
+            loadResumo();
         }
+    } catch (error) {
+        alert(`Erro ao atualizar saldo: ${error.message}`);
+        loadContas(); // Recarregar para restaurar valor original
+    }
+}
+
+async function excluirConta(id, nome) {
+    if (!confirm(`⚠️ Tem certeza que deseja excluir a conta "${nome}"?\n\nTodas as transações vinculadas também serão removidas!`)) {
+        return;
     }
 
-    // ===== FIM DAS FUNÇÕES DE ABAS =====
+    try {
+        await fetchWithCSRF(`/api/contas/${id}`, { method: 'DELETE' });
+        alert(`✅ Conta "${nome}" excluída com sucesso!`);
+        loadContas(); // Recarregar lista
 
-    // Carregar dados ao iniciar (assumindo que usuário está logado)
-    // Carregar aba inicial (resumo)
-    carregarResumo();
-
-    // Carregar dados da aba de contas
-    carregarDados();
-    carregarNomeUsuario();
-
-    // Garantir que as contas sejam carregadas no dropdown de transações
-    setTimeout(() => {
-        carregarContas();
-    }, 100);
-
-    // ============ INVESTIMENTOS ============
-
-    async function carregarInvestimentos() {
-        const [resResumo, resLista] = await Promise.all([
-            fetch('/api/investimentos/resumo'),
-            fetch('/api/investimentos')
-        ]);
-
-        const resumo = await resResumo.json();
-        const lista = await resLista.json();
-
-        // Cards resumo
-        document.getElementById('inv-totalInvestido').textContent = formatarMoeda(resumo.total_investido);
-        document.getElementById('inv-totalAtual').textContent = formatarMoeda(resumo.total_atual);
-        document.getElementById('inv-rendimento').textContent = formatarMoeda(resumo.rendimento);
-        document.getElementById('inv-percentual').textContent = resumo.percentual.toFixed(2) + '%';
-
-        // Lista
-        const container = document.getElementById('listaInvestimentos');
-        if (lista.length === 0) {
-            container.innerHTML = '<p class="text-center text-slate-400 py-8">Nenhum investimento cadastrado</p>';
-            return;
+        // Recarregar resumo se estiver na tab
+        const resumoPanel = document.querySelector('[data-tab-panel="resumo"]');
+        if (resumoPanel && resumoPanel.classList.contains('active')) {
+            loadResumo();
         }
-
-        container.innerHTML = lista.map(inv => `
-        <div class="bg-white rounded-lg shadow-lg p-6 border-2 hover:shadow-xl transition-shadow">
-            <div class="flex justify-between items-start mb-4">
-                <div>
-                    <h4 class="text-lg font-bold text-slate-800">${inv.nome}</h4>
-                    <p class="text-sm text-slate-600">${getTipoLabel(inv.tipo)}</p>
-                    ${inv.instituicao ? `<p class="text-xs text-slate-500">${inv.instituicao}</p>` : ''}
-                </div>
-                <div class="flex gap-2">
-                    <button onclick="deletarInvestimento(${inv.id})" class="px-3 py-1 bg-red-600 text-white rounded text-sm hover:bg-red-700">
-                        🗑️
-                    </button>
-                </div>
-            </div>
-            <div class="grid grid-cols-3 gap-4 text-sm">
-                <div>
-                    <p class="text-slate-600">Investido</p>
-                    <p class="font-bold text-slate-800">${formatarMoeda(inv.valor_investido)}</p>
-                </div>
-                <div>
-                    <p class="text-slate-600">Atual</p>
-                    <p class="font-bold text-blue-600">${formatarMoeda(inv.valor_atual)}</p>
-                </div>
-                <div>
-                    <p class="text-slate-600">Rendimento</p>
-                    <p class="font-bold ${inv.rendimento >= 0 ? 'text-green-600' : 'text-red-600'}">
-                        ${formatarMoeda(inv.rendimento)} <span class="text-xs">(${inv.percentual.toFixed(2)}%)</span>
-                    </p>
-                </div>
-            </div>
-            ${inv.observacoes ? `<p class="text-xs text-slate-500 mt-3 pt-3 border-t">${inv.observacoes}</p>` : ''}
-        </div>
-    `).join('');
+    } catch (error) {
+        alert(`❌ Erro ao excluir conta: ${error.message}`);
     }
+}
 
-    function getTipoLabel(tipo) {
-        const tipos = {
-            'renda_fixa': '🏦 Renda Fixa',
-            'acoes': '📈 Ações',
-            'fundos': '🏠 Fundos Imobiliários',
-            'cripto': '₿ Criptomoedas'
-        };
-        return tipos[tipo] || tipo;
+function abrirModalNovaConta() {
+    const modal = document.getElementById('modal-nova-conta');
+    if (modal) {
+        modal.classList.remove('hidden');
+        document.getElementById('form-nova-conta').reset();
     }
+}
 
-    // Form submit
-    document.getElementById('formInvestimento').addEventListener('submit', async (e) => {
-        e.preventDefault();
+function fecharModalNovaConta() {
+    const modal = document.getElementById('modal-nova-conta');
+    if (modal) {
+        modal.classList.add('hidden');
+    }
+}
 
-        const dados = {
-            nome: document.getElementById('inv-nome').value,
-            tipo: document.getElementById('inv-tipo').value,
-            valor_investido: parseFloat(document.getElementById('inv-valorInvestido').value),
-            valor_atual: parseFloat(document.getElementById('inv-valorAtual').value),
-            data_investimento: document.getElementById('inv-data').value,
-            instituicao: document.getElementById('inv-instituicao').value || null,
-            observacoes: document.getElementById('inv-obs').value || null
-        };
+// Helper: Show field validation error
+function showFieldError(inputElement, message) {
+    inputElement.classList.add('input-error');
+    const errorMsg = document.createElement('span');
+    errorMsg.className = 'error-message';
+    errorMsg.textContent = message;
+    inputElement.parentElement.appendChild(errorMsg);
+}
 
-        const res = await fetch('/api/investimentos', {
+// Upgrade para plano PRO
+async function upgradeToPro() {
+    const confirm = window.confirm('🎉 Quer testar o plano PRO grátis por 7 dias?\n\n✅ Contas ilimitadas\n✅ Transações ilimitadas\n✅ Relatórios avançados\n✅ Suporte prioritário');
+
+    if (!confirm) return;
+
+    try {
+        await fetchWithCSRF('/api/user/upgrade', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ plan: 'pro', trial: true })
+        });
+
+        alert('✅ Plano PRO ativado! Aproveite seus 7 dias grátis!');
+        loadResumo(); // Recarregar para mostrar novo plano
+    } catch (e) {
+        alert(`❌ Erro ao fazer upgrade: ${e.message}`);
+    }
+}
+
+// Tornar função global para onclick
+window.upgradeToPro = upgradeToPro;
+
+async function salvarNovaConta(event) {
+    event.preventDefault();
+
+    const form = event.target;
+
+    // Clear previous errors
+    form.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+    form.querySelectorAll('.error-message').forEach(el => el.remove());
+
+    // Validate
+    const nome = form.nome.value.trim();
+    let hasError = false;
+
+    if (!nome) {
+        showFieldError(form.nome, 'Nome é obrigatório');
+        hasError = true;
+    }
+
+    if (hasError) return;
+
+    const dados = {
+        nome: nome,
+        tipo_conta: form.tipo_conta.value,
+        cor: form.cor.value
+    };
+
+    if (dados.tipo_conta === 'corrente') {
+        dados.saldo_atual = parseFloat(form.saldo_inicial.value) || 0;
+    } else {
+        dados.limite_total = parseFloat(form.limite_total.value) || 0;
+        dados.dia_fechamento = parseInt(form.dia_fechamento.value) || 10;
+        dados.dia_vencimento = parseInt(form.dia_vencimento.value) || 15;
+    }
+
+    try {
+        await fetchWithCSRF('/api/contas', {
+            method: 'POST',
             body: JSON.stringify(dados)
         });
 
-        if (res.ok) {
-            document.getElementById('formInvestimento').reset();
-            carregarInvestimentos();
-            alert('✅ Investimento adicionado!');
+        alert('✅ Conta criada com sucesso!');
+        fecharModalNovaConta();
+        loadContas();
+
+        // Recarregar resumo se estiver na tab
+        const resumoPanel = document.querySelector('[data-tab-panel="resumo"]');
+        if (resumoPanel && resumoPanel.classList.contains('active')) {
+            loadResumo();
+        }
+    } catch (error) {
+        const msg = error.message || '';
+        if (msg.toLowerCase().includes('limite do plano')) {
+            const go = confirm(`${msg}\n\nQuer fazer upgrade para o plano PRO e ter acesso ilimitado?`);
+            if (go) upgradeToPro();
         } else {
-            alert('❌ Erro ao adicionar');
+            alert(`❌ Erro ao criar conta: ${msg}`);
+        }
+    }
+}
+
+async function loadRelatorios() {
+    const container = document.getElementById("relatorios-content");
+    if (!container) return;
+
+    container.innerHTML = '<div class="flex justify-center items-center h-64"><div class="animate-spin rounded-full h-16 w-16 border-b-4 border-blue-600"></div></div>';
+
+    try {
+        const now = new Date();
+        const mes = now.getMonth() + 1;
+        const ano = now.getFullYear();
+        const [categorias, mensal] = await Promise.all([
+            fetch(`/api/graficos/categorias?mes=${mes}&ano=${ano}`).then(r => r.json()),
+            fetch(`/api/graficos/mensal?ano=${ano}`).then(r => r.json())
+        ]);
+
+        container.innerHTML = `
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 p-6">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                        <span>🍕</span> Gastos por Categoria
+                    </h3>
+                    <canvas id="pie-chart"></canvas>
+                </div>
+                <div class="bg-white dark:bg-slate-800 rounded-xl shadow-lg border border-slate-200 dark:border-slate-700 p-6">
+                    <h3 class="text-lg font-bold text-slate-900 dark:text-white mb-4 flex items-center gap-2">
+                        <span>📈</span> Evolução Mensal
+                    </h3>
+                    <canvas id="line-chart"></canvas>
+                </div>
+            </div>
+        `;
+
+        drawPieChart("pie-chart", categorias.labels, categorias.values);
+        drawLineChart("line-chart", mensal.labels, mensal.receitas, mensal.despesas);
+    } catch (error) {
+        container.innerHTML = `
+            <div class="bg-red-50 dark:bg-red-900/20 rounded-xl p-8 text-center">
+                <p class="text-6xl mb-4">⚠️</p>
+                <p class="text-red-600 dark:text-red-400">${error.message}</p>
+            </div>
+        `;
+    }
+}
+
+function drawPieChart(canvasId, labels, values) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+
+    new Chart(ctx, {
+        type: "doughnut",
+        data: {
+            labels: labels,
+            datasets: [{
+                data: values,
+                backgroundColor: [
+                    'rgba(255, 99, 132, 0.8)',
+                    'rgba(54, 162, 235, 0.8)',
+                    'rgba(255, 206, 86, 0.8)',
+                    'rgba(75, 192, 192, 0.8)',
+                    'rgba(153, 102, 255, 0.8)',
+                    'rgba(255, 159, 64, 0.8)'
+                ],
+                borderWidth: 0
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { padding: 15 }
+                }
+            }
+        }
+    });
+}
+
+function drawLineChart(canvasId, labels, receitas, despesas) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+
+    new Chart(ctx, {
+        type: "line",
+        data: {
+            labels: labels,
+            datasets: [
+                {
+                    label: "Receitas",
+                    data: receitas,
+                    borderColor: 'rgb(34, 197, 94)',
+                    backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    borderWidth: 3
+                },
+                {
+                    label: "Despesas",
+                    data: despesas,
+                    borderColor: 'rgb(239, 68, 68)',
+                    backgroundColor: 'rgba(239, 68, 68, 0.1)',
+                    fill: true,
+                    tension: 0.4,
+                    borderWidth: 3
+                }
+            ]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: true,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    grid: { color: 'rgba(148, 163, 184, 0.1)' }
+                },
+                x: {
+                    grid: { color: 'rgba(148, 163, 184, 0.1)' }
+                }
+            },
+            plugins: {
+                legend: {
+                    position: 'bottom',
+                    labels: { padding: 15 }
+                }
+            }
+        }
+    });
+}
+
+// ===== TAB SWITCHING =====
+function triggerDataLoad(tabId) {
+    switch (tabId) {
+        case "resumo": loadResumo(); break;
+        case "contas": loadContas(); break;
+        case "relatorios": loadRelatorios(); break;
+    }
+}
+
+// ===== INITIALIZATION =====
+document.addEventListener("DOMContentLoaded", async () => {
+    // Dynamic current year in footer
+    const yearEl = document.getElementById("currentYear");
+    if (yearEl) {
+        yearEl.textContent = new Date().getFullYear();
+    }
+    // Theme toggle button
+    const themeToggleBtn = document.querySelector("[data-theme-toggle]");
+    if (themeToggleBtn) {
+        const setLabel = () => {
+            const isDark = document.documentElement.classList.contains('dark');
+            themeToggleBtn.textContent = isDark ? "🌞 Tema" : "🌙 Tema";
+        };
+        setLabel();
+        themeToggleBtn.addEventListener("click", (e) => {
+            const isDark = document.documentElement.classList.contains('dark');
+            const next = isDark ? 'light' : 'dark';
+            const doToggle = () => { applyTheme(next); };
+            if (document.startViewTransition) {
+                // Calculate click position as percentage for radial reveal
+                const rect = themeToggleBtn.getBoundingClientRect();
+                const x = ((rect.left + rect.width / 2) / window.innerWidth) * 100;
+                const y = ((rect.top + rect.height / 2) / window.innerHeight) * 100;
+                document.documentElement.style.setProperty('--x', `${x}%`);
+                document.documentElement.style.setProperty('--y', `${y}%`);
+                document.startViewTransition(() => doToggle()).finished.finally(setLabel);
+            } else {
+                doToggle();
+                setLabel();
+            }
+        });
+    }
+
+    // Fetch CSRF token
+    try {
+        const csrfData = await fetch("/api/csrf").then(r => r.json());
+        sessionStorage.setItem("csrf_token", csrfData.csrf_token);
+        LOG.info('✅ CSRF token carregado:', csrfData.csrf_token ? `${csrfData.csrf_token.substring(0, 10)}...` : 'VAZIO');
+    } catch (error) {
+        LOG.error("❌ Erro ao carregar CSRF token:", error);
+    }
+
+    // Load user info
+    try {
+        const userInfo = await fetch("/api/user-info").then(r => r.json());
+        const usernameDisplay = document.getElementById("usernameDisplay");
+        if (usernameDisplay) {
+            usernameDisplay.textContent = userInfo.username || "Usuário";
+        }
+        // Plan badge in header
+        try {
+            const badge = document.getElementById('planBadge');
+            if (badge) {
+                const p = await loadPlanInfo();
+                if (p && p.plan) {
+                    const isPro = p.plan === 'pro';
+                    badge.textContent = isPro ? 'PRO' : 'FREE';
+                    badge.title = isPro
+                        ? (p.is_trial && p.expires_at ? `PRO (trial até ${new Date(p.expires_at).toLocaleDateString('pt-BR')})` : 'Plano PRO')
+                        : 'Plano Free';
+                    badge.className = isPro
+                        ? 'text-xs px-2 py-1 rounded bg-amber-400 text-slate-900 font-semibold'
+                        : 'text-xs px-2 py-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200';
+                }
+            }
+        } catch (_) { }
+    } catch (error) {
+        LOG.error("Erro ao carregar info do usuário:", error);
+    }
+
+    // Logout button
+    const logoutBtn = document.querySelector("[data-logout]");
+    if (logoutBtn) {
+        logoutBtn.addEventListener("click", async () => {
+            try {
+                await fetchWithCSRF("/logout", { method: "POST" });
+                window.location.href = "/login";
+            } catch (error) {
+                LOG.error("Erro ao fazer logout:", error);
+                alert("Erro ao sair. Tente novamente.");
+            }
+        });
+    }
+
+    // Setup tab navigation (click + a11y)
+    const tabButtons = Array.from(document.querySelectorAll('[data-tab-btn]'));
+
+    function activateTab(tabId) {
+        const btn = tabButtons.find(b => b.getAttribute('data-tab-btn') === tabId);
+        if (!btn) return;
+
+        // Update buttons visual + aria
+        tabButtons.forEach(b => {
+            b.classList.remove('border-b-2', 'border-blue-500', 'text-blue-600', 'dark:text-blue-400');
+            b.classList.add('border-transparent');
+            b.setAttribute('aria-selected', 'false');
+            b.setAttribute('tabindex', '-1');
+        });
+        btn.classList.remove('border-transparent');
+        btn.classList.add('border-b-2', 'border-blue-500', 'text-blue-600', 'dark:text-blue-400');
+        btn.setAttribute('aria-selected', 'true');
+        btn.setAttribute('tabindex', '0');
+
+        // Update panels
+        document.querySelectorAll('[data-tab-panel]').forEach(panel => {
+            panel.classList.add('hidden');
+            panel.classList.remove('active');
+            panel.style.display = 'none';
+            panel.setAttribute('aria-hidden', 'true');
+        });
+        const activePanel = document.querySelector(`[data-tab-panel="${tabId}"]`);
+        if (activePanel) {
+            activePanel.classList.remove('hidden');
+            activePanel.classList.add('active');
+            activePanel.style.display = '';
+            activePanel.removeAttribute('aria-hidden');
+        }
+
+        // Load data + persist
+        triggerDataLoad(tabId);
+        try { localStorage.setItem('activeTab', tabId); } catch { }
+    }
+
+    tabButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+            const tabId = btn.getAttribute('data-tab-btn');
+            if (tabId) activateTab(tabId);
+        });
+        // Keyboard navigation
+        btn.addEventListener('keydown', (e) => {
+            const currentIndex = tabButtons.indexOf(btn);
+            let targetIndex = currentIndex;
+            if (e.key === 'ArrowRight') targetIndex = (currentIndex + 1) % tabButtons.length;
+            else if (e.key === 'ArrowLeft') targetIndex = (currentIndex - 1 + tabButtons.length) % tabButtons.length;
+            else if (e.key === 'Home') targetIndex = 0;
+            else if (e.key === 'End') targetIndex = tabButtons.length - 1;
+            else if (e.key === 'Enter' || e.key === ' ') {
+                // activate current
+                const tabId = btn.getAttribute('data-tab-btn');
+                if (tabId) activateTab(tabId);
+                return;
+            } else {
+                return;
+            }
+            e.preventDefault();
+            const targetBtn = tabButtons[targetIndex];
+            targetBtn.focus();
+            const targetId = targetBtn.getAttribute('data-tab-btn');
+            if (targetId) activateTab(targetId);
+        });
+    });
+
+    // Restore last active tab or default to resumo
+    const lastTab = localStorage.getItem('activeTab') || 'resumo';
+    activateTab(lastTab);
+
+    // ===== MODAL DE CONTAS - Event Listeners =====
+    const btnNovaConta = document.querySelector("[data-btn-nova-conta]");
+    if (btnNovaConta) {
+        btnNovaConta.addEventListener("click", abrirModalNovaConta);
+    }
+
+    const btnFecharModal = document.querySelector("[data-btn-fechar-modal]");
+    if (btnFecharModal) {
+        btnFecharModal.addEventListener("click", fecharModalNovaConta);
+    }
+
+    const btnCancelarModal = document.querySelector("[data-btn-cancelar-modal]");
+    if (btnCancelarModal) {
+        btnCancelarModal.addEventListener("click", fecharModalNovaConta);
+    }
+
+    // Toggle campos do formulário (corrente vs cartão)
+    const selectTipoConta = document.getElementById("select-tipo-conta");
+    if (selectTipoConta) {
+        selectTipoConta.addEventListener("change", (e) => {
+            const camposCorrente = document.getElementById('campos-corrente');
+            const camposCartao = document.getElementById('campos-cartao');
+            if (e.target.value === 'cartao') {
+                camposCorrente.classList.add('hidden');
+                camposCartao.classList.remove('hidden');
+            } else {
+                camposCorrente.classList.remove('hidden');
+                camposCartao.classList.add('hidden');
+            }
+        });
+    }
+
+    // Submit form nova conta
+    const formNovaConta = document.getElementById("form-nova-conta");
+    if (formNovaConta) {
+        formNovaConta.addEventListener("submit", salvarNovaConta);
+    }
+
+    // Event delegation para botões dinâmicos (excluir, saldo)
+    document.addEventListener("click", async (e) => {
+        // Botão excluir conta
+        if (e.target.hasAttribute("data-btn-excluir")) {
+            const id = e.target.getAttribute("data-btn-excluir");
+            const nome = e.target.getAttribute("data-conta-nome");
+            await excluirConta(id, nome);
+        }
+
+        // Botão "adicionar primeira conta"
+        if (e.target.hasAttribute("data-btn-primeira-conta")) {
+            abrirModalNovaConta();
+        }
+
+        // Ações rápidas do resumo
+        const qa = e.target.getAttribute('data-qa');
+        if (qa === 'receita' || qa === 'despesa') {
+            abrirModalTransacao(qa);
+        }
+
+        // Fechar modal transação
+        if (e.target.hasAttribute('data-tx-cancel') || e.target.hasAttribute('data-tx-close')) {
+            fecharModalTransacao();
+        }
+
+        // Abrir modal transação a partir da conta
+        if (e.target.hasAttribute('data-tx-open')) {
+            const contaId = parseInt(e.target.getAttribute('data-conta-id'));
+            const contaTipo = e.target.getAttribute('data-conta-tipo');
+            const defaultTipo = contaTipo === 'cartao' ? 'despesa' : 'receita';
+            abrirModalTransacao(defaultTipo, contaId, contaTipo);
         }
     });
 
-    async function deletarInvestimento(id) {
-        if (confirm('🗑️ Deletar este investimento?')) {
-            await fetch(`/api/investimentos/${id}`, { method: 'DELETE' });
-            carregarInvestimentos();
+    // Event delegation para inputs de saldo (change event)
+    document.addEventListener("change", async (e) => {
+        if (e.target.hasAttribute("data-input-saldo")) {
+            const id = e.target.getAttribute("data-conta-id");
+            const valor = e.target.value;
+            await atualizarSaldoConta(id, valor);
+        }
+    });
+});
+// Toggle tipo dentro do modal de transação com feedback visual
+document.addEventListener('click', (e) => {
+    const tipoBtn = e.target.closest('[data-tx-tipo]');
+    if (!tipoBtn) return;
+
+    const tipo = tipoBtn.getAttribute('data-tx-tipo');
+    const form = document.getElementById('form-transacao');
+    if (!form) return;
+
+    form.tipo.value = tipo;
+
+    // Atualizar visual dos botões
+    const btnReceita = document.getElementById('btn-tipo-receita');
+    const btnDespesa = document.getElementById('btn-tipo-despesa');
+
+    if (btnReceita && btnDespesa) {
+        const receitaAtiva = tipo === 'receita';
+        btnReceita.className = 'tx-type-base tx-type-inactive';
+        btnDespesa.className = 'tx-type-base tx-type-inactive';
+        if (receitaAtiva) {
+            btnReceita.className = 'tx-type-base tx-type-receita-active';
+            btnReceita.setAttribute('aria-pressed', 'true');
+            btnDespesa.setAttribute('aria-pressed', 'false');
+        } else {
+            btnDespesa.className = 'tx-type-base tx-type-despesa-active';
+            btnReceita.setAttribute('aria-pressed', 'false');
+            btnDespesa.setAttribute('aria-pressed', 'true');
         }
     }
+});
+
+// Submit form nova transação
+const formTx = document.getElementById('form-transacao');
+if (formTx) {
+    formTx.addEventListener('submit', salvarTransacao);
+}
+
+// Carregar sugestões de categorias para autocomplete
+async function carregarSugestoesCategorias() {
+    try {
+        const response = await fetchWithCSRF('/api/categorias/sugestoes');
+        if (response.ok) {
+            const categorias = await response.json();
+            const datalist = document.getElementById('categorias-list');
+            if (datalist) {
+                datalist.innerHTML = categorias.map(cat => `<option value="${cat}">`).join('');
+            }
+        }
+    } catch (error) {
+        LOG.error('Erro ao carregar sugestões de categorias:', error);
+    }
+}
+
+function abrirModalTransacao(tipo, contaId, contaTipo) {
+    const modal = document.getElementById('modal-transacao');
+    const form = document.getElementById('form-transacao');
+    const select = document.getElementById('tx-conta-select');
+    if (!modal || !form || !select) return;
+
+    // Carregar sugestões de categorias
+    carregarSugestoesCategorias();
+
+    // Preencher contas
+    select.innerHTML = STATE.contas
+        .filter(c => c.ativo === undefined || c.ativo === 1)
+        .map(c => `<option value="${c.id}">${c.nome}</option>`)
+        .join('');
+    // Tipo preselecionado
+    form.tipo.value = tipo || 'receita';
+
+    // Atualizar visual dos botões de tipo (alto contraste + acessibilidade)
+    const btnReceita = document.getElementById('btn-tipo-receita');
+    const btnDespesa = document.getElementById('btn-tipo-despesa');
+    if (btnReceita && btnDespesa) {
+        const receitaAtiva = form.tipo.value === 'receita';
+
+        // Resetar para base + inativo
+        btnReceita.className = 'tx-type-base tx-type-inactive';
+        btnDespesa.className = 'tx-type-base tx-type-inactive';
+
+        if (receitaAtiva) {
+            btnReceita.className = 'tx-type-base tx-type-receita-active';
+            btnReceita.setAttribute('aria-pressed', 'true');
+            btnDespesa.setAttribute('aria-pressed', 'false');
+        } else {
+            btnDespesa.className = 'tx-type-base tx-type-despesa-active';
+            btnReceita.setAttribute('aria-pressed', 'false');
+            btnDespesa.setAttribute('aria-pressed', 'true');
+        }
+    }
+
+    // Conta preselecionada (quando chamada a partir da lista de contas)
+    if (contaId) {
+        select.value = String(contaId);
+    }
+    // Para cartão, por padrão não marcar como pago; para corrente, marcar como pago
+    const pagoInput = form.querySelector('input[name="pago"]');
+    if (pagoInput) {
+        if (contaTipo === 'cartao' || form.tipo.value === 'despesa' && STATE.contas.find(c => String(c.id) === String(select.value) && c.tipo_conta === 'cartao')) {
+            pagoInput.checked = false;
+        } else {
+            pagoInput.checked = true;
+        }
+    }
+    modal.classList.remove('hidden');
+}
+
+function fecharModalTransacao() {
+    const modal = document.getElementById('modal-transacao');
+    if (modal) modal.classList.add('hidden');
+}
+
+async function salvarTransacao(event) {
+    event.preventDefault();
+    const form = event.target;
+
+    // Clear previous errors
+    form.querySelectorAll('.input-error').forEach(el => el.classList.remove('input-error'));
+    form.querySelectorAll('.error-message').forEach(el => el.remove());
+
+    const now = new Date();
+    const descricao = form.descricao.value.trim();
+    const valorStr = form.valor.value.trim();
+    const categoria = form.categoria.value.trim();
+    const contaIdStr = form.conta_id.value;
+
+    let hasError = false;
+
+    // Validate required fields
+    if (!descricao) {
+        showFieldError(form.descricao, 'Descrição é obrigatória');
+        hasError = true;
+    }
+
+    if (!valorStr) {
+        showFieldError(form.valor, 'Valor é obrigatório');
+        hasError = true;
+    } else {
+        const valor = parseFloat(valorStr);
+        if (isNaN(valor) || valor <= 0) {
+            showFieldError(form.valor, 'Valor deve ser maior que zero');
+            hasError = true;
+        }
+    }
+
+    if (!categoria) {
+        showFieldError(form.categoria, 'Categoria é obrigatória');
+        hasError = true;
+    }
+
+    if (!contaIdStr) {
+        showFieldError(form.conta_id, 'Selecione uma conta');
+        hasError = true;
+    }
+
+    if (hasError) return;
+
+    const payload = {
+        tipo: form.tipo.value,
+        descricao: descricao,
+        valor: parseFloat(valorStr),
+        categoria: categoria,
+        conta_id: parseInt(contaIdStr),
+        pago: !!form.pago.checked,
+        mes: now.getMonth() + 1,
+        ano: now.getFullYear()
+    };
+
+    try {
+        LOG.debug('🧾 Salvando transação:', payload);
+        await fetchWithCSRF('/api/transacoes', { method: 'POST', body: JSON.stringify(payload) });
+        fecharModalTransacao();
+        // Atualiza resumo e contas (se visíveis)
+        loadResumo();
+        const contasPanel = document.querySelector('[data-tab-panel="contas"]');
+        if (contasPanel && contasPanel.classList.contains('active')) {
+            loadContas();
+        }
+    } catch (e) {
+        const msg = e.message || '';
+        if (msg.toLowerCase().includes('limite do plano')) {
+            const go = confirm(`${msg}\n\nQuer fazer upgrade para o plano PRO e ter transações ilimitadas?`);
+            if (go) upgradeToPro();
+        } else {
+            alert(`Erro ao salvar transação: ${msg}`);
+        }
+    }
+}
+
+// Delegação de eventos para ações nas transações (toggle/excluir)
+document.addEventListener('click', async (e) => {
+    // Toggle pago (usa closest para evitar múltiplos disparos em elementos internos)
+    const toggleBtn = e.target.closest('[data-tx-toggle]');
+    if (toggleBtn) {
+        if (toggleBtn.dataset.busy === '1') return; // evita cliques repetidos
+        const id = toggleBtn.getAttribute('data-tx-toggle');
+        try {
+            toggleBtn.dataset.busy = '1';
+            toggleBtn.disabled = true;
+            await fetchWithCSRF(`/api/transacoes/${id}/toggle`, { method: 'POST' });
+            // Recarregar listas
+            const contasPanel = document.querySelector('[data-tab-panel="contas"]');
+            if (contasPanel && contasPanel.classList.contains('active')) {
+                await loadContas();
+            }
+            const resumoPanel = document.querySelector('[data-tab-panel="resumo"]');
+            if (resumoPanel && resumoPanel.classList.contains('active')) {
+                await loadResumo();
+            }
+        } catch (err) {
+            alert(`Erro ao atualizar transação: ${err.message}`);
+        } finally {
+            toggleBtn.dataset.busy = '0';
+            toggleBtn.disabled = false;
+        }
+        return; // já tratou
+    }
+
+    // Excluir transação
+    const deleteBtn = e.target.closest('[data-tx-delete]');
+    if (deleteBtn) {
+        if (!confirm('Excluir esta transação?')) return;
+        const id = deleteBtn.getAttribute('data-tx-delete');
+        try {
+            deleteBtn.dataset.busy = '1';
+            deleteBtn.disabled = true;
+            await fetchWithCSRF(`/api/transacoes/${id}`, { method: 'DELETE' });
+            // Recarregar listas
+            const contasPanel = document.querySelector('[data-tab-panel="contas"]');
+            if (contasPanel && contasPanel.classList.contains('active')) {
+                await loadContas();
+            }
+            const resumoPanel = document.querySelector('[data-tab-panel="resumo"]');
+            if (resumoPanel && resumoPanel.classList.contains('active')) {
+                await loadResumo();
+            }
+        } catch (err) {
+            alert(`Erro ao excluir: ${err.message}`);
+        } finally {
+            deleteBtn.dataset.busy = '0';
+            deleteBtn.disabled = false;
+        }
+    }
+});
+

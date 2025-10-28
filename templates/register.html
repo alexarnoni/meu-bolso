@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Criar Conta - Meu Bolso</title>
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
+</head>
+
+<body class="h-full bg-gradient-to-br from-blue-50 to-indigo-100 dark:from-slate-900 dark:to-slate-800">
+    <div class="min-h-full flex items-center justify-center py-12 px-4 sm:px-6 lg:px-8">
+        <div class="max-w-md w-full">
+            <!-- Logo e Título -->
+            <div class="text-center mb-8">
+                <a href="/" class="inline-block">
+                    <div class="flex items-center justify-center gap-2 mb-4">
+                        <span class="text-5xl">💰</span>
+                        <h1 class="text-3xl font-bold text-slate-900 dark:text-white">Meu Bolso</h1>
+                    </div>
+                </a>
+                <h2 class="text-2xl font-bold text-slate-900 dark:text-white">Criar sua conta</h2>
+                <p class="mt-2 text-slate-600 dark:text-slate-300">
+                    Comece grátis, sem cartão de crédito
+                </p>
+            </div>
+
+            <!-- Formulário -->
+            <div class="bg-white dark:bg-slate-800 rounded-2xl shadow-xl p-8">
+                {% if error %}
+                <div class="mb-6 p-4 bg-red-50 dark:bg-red-900/30 border border-red-200 dark:border-red-700 rounded-lg">
+                    <p class="text-red-600 dark:text-red-400 text-sm">{{ error }}</p>
+                </div>
+                {% endif %}
+
+                <form method="POST" action="/register" class="space-y-6">
+                    <!-- Nome de usuário -->
+                    <div>
+                        <label for="username" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Nome de usuário *
+                        </label>
+                        <input type="text" id="username" name="new_username" required
+                            class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="seu_usuario" />
+                    </div>
+
+                    <!-- Email -->
+                    <div>
+                        <label for="email" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Email *
+                        </label>
+                        <input type="email" id="email" name="new_email" required
+                            class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="seu@email.com" />
+                    </div>
+
+                    <!-- Senha -->
+                    <div>
+                        <label for="password" class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Senha *
+                        </label>
+                        <input type="password" id="password" name="new_password" required minlength="6"
+                            class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="••••••••" />
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1">Mínimo de 6 caracteres</p>
+                    </div>
+
+                    <!-- Confirmar Senha -->
+                    <div>
+                        <label for="confirm_password"
+                            class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Confirmar senha *
+                        </label>
+                        <input type="password" id="confirm_password" name="confirm_password" required minlength="6"
+                            class="w-full px-4 py-3 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="••••••••" />
+                    </div>
+
+                    <!-- Plano selecionado (hidden) -->
+                    <input type="hidden" name="selected_plan" value="{{ selected_plan or 'free' }}" />
+
+                    <!-- Info do plano -->
+                    {% if selected_plan == 'pro' %}
+                    <div
+                        class="p-4 bg-blue-50 dark:bg-blue-900/30 border border-blue-200 dark:border-blue-700 rounded-lg">
+                        <p class="text-sm text-blue-800 dark:text-blue-200">
+                            🎉 Você receberá <strong>7 dias grátis do plano PRO</strong> ao criar sua conta!
+                        </p>
+                    </div>
+                    {% else %}
+                    <div class="p-4 bg-slate-50 dark:bg-slate-700 rounded-lg">
+                        <p class="text-sm text-slate-700 dark:text-slate-300">
+                            ✅ Você está criando uma conta <strong>Free</strong> (grátis para sempre)
+                        </p>
+                        <a href="/register?plan=pro" class="text-sm text-blue-600 dark:text-blue-400 hover:underline">
+                            Quero testar o plano PRO por 7 dias grátis →
+                        </a>
+                    </div>
+                    {% endif %}
+
+                    <!-- Termos -->
+                    <div class="flex items-start gap-2">
+                        <input type="checkbox" id="terms" required class="mt-1 accent-blue-600" />
+                        <label for="terms" class="text-sm text-slate-600 dark:text-slate-300">
+                            Concordo com os <a href="#" class="text-blue-600 hover:underline">Termos de Uso</a> e
+                            <a href="#" class="text-blue-600 hover:underline">Política de Privacidade</a>
+                        </label>
+                    </div>
+
+                    <!-- Botão Submit -->
+                    <button type="submit"
+                        class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors text-lg">
+                        Criar Conta Grátis 🚀
+                    </button>
+                </form>
+
+                <!-- Link para Login -->
+                <p class="mt-6 text-center text-sm text-slate-600 dark:text-slate-300">
+                    Já tem uma conta?
+                    <a href="/login" class="text-blue-600 dark:text-blue-400 hover:underline font-medium">
+                        Fazer login
+                    </a>
+                </p>
+            </div>
+
+            <!-- Benefícios -->
+            <div class="mt-8 text-center">
+                <div class="inline-flex gap-6 text-sm text-slate-600 dark:text-slate-400">
+                    <div class="flex items-center gap-2">
+                        <span>✅</span>
+                        <span>Grátis para sempre</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span>🔒</span>
+                        <span>100% seguro</span>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <span>💳</span>
+                        <span>Sem cartão</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+
+</html>

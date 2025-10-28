@@ -1,24 +1,43 @@
 # 💰 Meu Bolso - Controle Financeiro Pessoal
 
-Sistema completo de controle financeiro com múltiplas contas bancárias, autenticação segura e acesso remoto.
+Sistema completo de controle financeiro com múltiplas contas bancárias, autenticação segura, dark mode e interface moderna.
+
+![Meu Bolso - Light Mode](docs/screenshot-light.png)
+![Meu Bolso - Dark Mode](docs/screenshot-dark.png)
+
+## ⚡ Quick Start
+
+```bash
+# 1. Clone o repositório
+git clone https://github.com/alexarnoni/meu-bolso.git
+cd meu-bolso
+
+# 2. Instale as dependências Python
+pip install -r requirements.txt
+
+# 3. Instale Node.js (se não tiver) e compile o CSS
+npm install
+npm run build
+
+# 4. Inicie o servidor
+python app.py
+
+# 5. Acesse no navegador
+# http://localhost:5000
+# Usuário: admin | Senha: admin123
+```
+
+⚠️ **IMPORTANTE**: Altere as credenciais após o primeiro acesso!
 
 ## 🚀 Funcionalidades
 
-- ✅ **Múltiplas Contas Bancárias** (Santander, Nubank, Mercado Pago, Inter)
-- ✅ **Controle Manual de Saldos** por banco
-- ✅ **Transações Categorizadas** (receitas, despesas, transferências)
-- ✅ **Dashboard Visual** com saldos por banco
+- ✅ **Múltiplas Contas** (Corrente, Cartão de Crédito)
+- ✅ **Transações Categorizadas** (receitas, despesas)
+- ✅ **Dashboard Visual** com gráficos e resumo
+- ✅ **Dark Mode** com animação suave
 - ✅ **Autenticação Segura** com criptografia
+- ✅ **Interface Responsiva** e acessível
 - ✅ **Acesso Remoto** de qualquer lugar
-- ✅ **Interface Responsiva** (funciona no celular)
-- ✅ **Backup Automático** do banco de dados
-
-## 🏦 Contas Bancárias Suportadas
-
-- **Santander** (Vermelho)
-- **Nubank** (Roxo)
-- **Mercado Pago** (Azul)
-- **Inter** (Laranja)
 
 ## 🔐 Segurança
 
@@ -277,7 +296,81 @@ git pull origin main
 sudo systemctl restart financas
 ```
 
-## 🐛 Solução de Problemas
+## � Deploy
+
+### Opção 1: Local (Desenvolvimento)
+```bash
+python app.py
+# Acesse: http://localhost:5000
+```
+
+### Opção 2: Docker (Recomendado para Produção)
+```dockerfile
+# Dockerfile (criar na raiz do projeto)
+FROM python:3.11-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+COPY . .
+EXPOSE 5000
+CMD ["python", "app.py"]
+```
+
+```bash
+# Criar imagem
+docker build -t meu-bolso .
+
+# Executar container
+docker run -d -p 5000:5000 \
+  -v $(pwd)/financas.db:/app/financas.db \
+  --name meu-bolso \
+  meu-bolso
+
+# Acesse: http://SEU_IP:5000
+```
+
+### Opção 3: VM/VPS (Linux)
+```bash
+# 1. Upload para servidor
+scp -r . usuario@SEU_IP:/home/usuario/meu-bolso/
+
+# 2. Conectar e configurar
+ssh usuario@SEU_IP
+cd meu-bolso
+
+# 3. Instalar como serviço (systemd)
+sudo cp financas.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable financas
+sudo systemctl start financas
+
+# 4. Configurar firewall (opcional)
+sudo ufw allow 5000/tcp
+```
+
+### Opção 4: Heroku / Railway / Render
+```bash
+# Procfile já incluído (criar se necessário)
+web: python app.py
+
+# Configure as variáveis de ambiente no painel da plataforma
+# Deploy via Git push
+```
+
+## 🧪 Testes
+
+```bash
+# Executar testes
+pytest
+
+# Com cobertura
+pytest --cov=. --cov-report=html
+
+# Testes específicos
+pytest tests/test_auth.py
+```
+
+## �🐛 Solução de Problemas
 
 ### Aplicação não inicia
 ```bash

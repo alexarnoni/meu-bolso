@@ -4,14 +4,7 @@ Sistema de envio de emails para reset de senha
 import smtplib
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
-from config import EmailConfig
-
-# Configurações de email (centralizadas)
-SMTP_SERVER = EmailConfig.SMTP_SERVER
-SMTP_PORT = EmailConfig.SMTP_PORT
-SMTP_USER = EmailConfig.SMTP_USER
-SMTP_PASSWORD = EmailConfig.SMTP_PASSWORD
-EMAIL_FROM = EmailConfig.EMAIL_FROM
+from core import settings
 
 def enviar_email_senha_resetada(email_destino, username, nova_senha):
     """
@@ -20,7 +13,7 @@ def enviar_email_senha_resetada(email_destino, username, nova_senha):
     """
     
     # Verificar configuração
-    if not SMTP_USER or not SMTP_PASSWORD:
+    if not settings.SMTP_USER or not settings.SMTP_PASSWORD:
         print("⚠️  Configuração de email não encontrada (.env)")
         return False
     
@@ -28,7 +21,7 @@ def enviar_email_senha_resetada(email_destino, username, nova_senha):
         # Criar mensagem
         msg = MIMEMultipart('alternative')
         msg['Subject'] = '🔐 Senha Resetada - Meu Bolso'
-        msg['From'] = EMAIL_FROM
+        msg['From'] = settings.EMAIL_FROM
         msg['To'] = email_destino
         
         # Corpo do email em texto puro
@@ -114,9 +107,13 @@ Esta é uma mensagem automática. Não responda este email.
         msg.attach(part2)
         
         # Enviar
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
+        with smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT, timeout=10) as server:
+            server.ehlo()
+            if settings.SMTP_PORT == 587:
+                server.starttls()
+                server.ehlo()
+            if settings.SMTP_USER and settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
             server.send_message(msg)
         
         print(f"✅ Email enviado para {email_destino}")
@@ -131,18 +128,22 @@ def testar_configuracao_email():
     Testa se a configuração de email está funcionando
     """
     print("Testando configuracao de email...")
-    print(f"   SMTP Server: {SMTP_SERVER}:{SMTP_PORT}")
-    print(f"   Usuario: {SMTP_USER}")
+    print(f"   SMTP Server: {settings.SMTP_SERVER}:{settings.SMTP_PORT}")
+    print(f"   Usuario: {settings.SMTP_USER}")
     
-    if not SMTP_USER or not SMTP_PASSWORD:
+    if not settings.SMTP_USER or not settings.SMTP_PASSWORD:
         print("ERRO: Variaveis de ambiente nao configuradas!")
         print("   Configure SMTP_USER e SMTP_PASSWORD no arquivo .env")
         return False
     
     try:
-        with smtplib.SMTP(SMTP_SERVER, SMTP_PORT, timeout=10) as server:
-            server.starttls()
-            server.login(SMTP_USER, SMTP_PASSWORD)
+        with smtplib.SMTP(settings.SMTP_SERVER, settings.SMTP_PORT, timeout=10) as server:
+            server.ehlo()
+            if settings.SMTP_PORT == 587:
+                server.starttls()
+                server.ehlo()
+            if settings.SMTP_USER and settings.SMTP_PASSWORD:
+                server.login(settings.SMTP_USER, settings.SMTP_PASSWORD)
         print("OK! Configuracao OK! Pronto para enviar emails.")
         return True
     except Exception as e:

@@ -187,14 +187,25 @@ def login_required(f):
 
 
 def csrf_protect(f):
-    """Decorator simples para validar o cabeçalho X-CSRF-Token."""
+    """Decorator para validar CSRF token com allowlist de exceções."""
     @wraps(f)
     def decorated_function(*args, **kwargs):
         if request.method in ('POST', 'PUT', 'DELETE'):
+            # Import here to avoid circular imports
+            from app import _skip_csrf
+            
+            # Check if this endpoint should skip CSRF validation
+            if _skip_csrf(request.method, request.path):
+                return f(*args, **kwargs)
+            
+            # Get CSRF token from header or form field
             header_token = request.headers.get('X-CSRF-Token')
+            form_token = request.form.get('csrf_token')
+            provided_token = header_token or form_token
             session_token = session.get('csrf_token')
 
-            if not session_token or not header_token or not secrets.compare_digest(header_token, session_token):
+            if not session_token or not provided_token or not secrets.compare_digest(provided_token, session_token):
+                print(f"🚨 CSRF FAILURE: {request.method} {request.path} - Invalid or missing CSRF token")
                 return jsonify({'error': 'CSRF token inválido ou ausente'}), 403
 
         return f(*args, **kwargs)

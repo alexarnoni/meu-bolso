@@ -5,6 +5,7 @@ Segurança: todas as rotas POST, PUT e DELETE exigem o cabeçalho 'X-CSRF-Token'
 from flask import Blueprint, request, jsonify, session
 from db_core import get_db
 from utils.security import csrf_protect, login_required
+from routes.planos import check_plan_limit
 
 contas_bp = Blueprint('contas', __name__)
 
@@ -13,11 +14,12 @@ contas_bp = Blueprint('contas', __name__)
 @contas_bp.route('/api/contas', methods=['GET', 'POST'])
 @login_required
 @csrf_protect
+@check_plan_limit('contas_max')
 def api_contas():
     user_id = session.get('user_id')
     
     if request.method == 'POST':
-        dados = request.json
+        dados = request.get_json(silent=True) or {}
         print(f"Dados recebidos: {dados}")
         
         nome = dados.get('nome')
@@ -63,17 +65,37 @@ def api_contas():
             print(f"Erro ao criar conta: {str(e)}")
             return jsonify({'success': False, 'error': f'Erro ao criar conta: {str(e)}'}), 500
     
-    # GET - listar contas
+    # GET - listar contas (compatível com esquemas simples)
     with get_db() as conn:
         cursor = conn.cursor()
-        cursor.execute('''
-            SELECT id, nome, tipo_conta, saldo_atual, limite_total, 
-                   dia_fechamento, dia_vencimento, cor, ativo 
-            FROM contas 
-            WHERE ativo = 1 AND user_id = ? 
-            ORDER BY tipo_conta, nome
-        ''', (user_id,))
-        contas = [dict(row) for row in cursor.fetchall()]
+        try:
+            # Tenta esquema completo
+            cursor.execute('''
+                SELECT id, nome, tipo_conta, saldo_atual, limite_total,
+                       dia_fechamento, dia_vencimento, cor, ativo
+                FROM contas
+                WHERE ativo = 1 AND user_id = ?
+                ORDER BY tipo_conta, nome
+            ''', (user_id,))
+            rows = cursor.fetchall()
+            contas = [dict(row) for row in rows]
+        except Exception:
+            # Fallback para esquema simplificado
+            cursor.execute('''
+                SELECT id, nome, saldo_atual, cor, ativo
+                FROM contas
+                WHERE ativo = 1 AND user_id = ?
+                ORDER BY nome
+            ''', (user_id,))
+            rows = cursor.fetchall()
+            contas = []
+            for row in rows:
+                d = dict(row)
+                d.setdefault('tipo_conta', 'corrente')
+                d.setdefault('limite_total', 0.0)
+                d.setdefault('dia_fechamento', 10)
+                d.setdefault('dia_vencimento', 15)
+                contas.append(d)
     
     return jsonify(contas)
 
@@ -85,7 +107,26 @@ def api_gerenciar_conta(id):
     
     if request.method == 'PUT':
         # Atualizar conta
-        dados = request.json
+        dados = request.get_json(silent=True) or {}
+        
+        # Se enviar apenas saldo_atual, só atualiza o saldo
+        if 'saldo_atual' in dados and len(dados) == 1:
+            saldo_atual = dados.get('saldo_atual', 0.0)
+            try:
+                with get_db() as conn:
+                    cursor = conn.cursor()
+                    cursor.execute('''
+                        UPDATE contas 
+                        SET saldo_atual = ?
+                        WHERE id = ? AND ativo = 1 AND user_id = ?
+                    ''', (saldo_atual, id, user_id))
+                    conn.commit()
+                return jsonify({'success': True, 'message': 'Saldo atualizado com sucesso!'})
+            except Exception as e:
+                print(f"Erro ao atualizar saldo: {str(e)}")
+                return jsonify({'success': False, 'error': f'Erro ao atualizar saldo: {str(e)}'}), 500
+        
+        # Atualização completa da conta
         nome = dados.get('nome')
         saldo_atual = dados.get('saldo_atual', 0.0)
         cor = dados.get('cor', '#3B82F6')
@@ -121,14 +162,22 @@ def api_gerenciar_conta(id):
     
     elif request.method == 'DELETE':
         # Deletar conta realmente do banco
-        with get_db() as conn:
-            cursor = conn.cursor()
-            # Primeiro deletar transações relacionadas
-            cursor.execute('DELETE FROM transacoes WHERE conta_id = ? AND user_id = ?', (id, user_id))
-            # Depois deletar a conta
-            cursor.execute('DELETE FROM contas WHERE id = ? AND user_id = ?', (id, user_id))
-        
-        return jsonify({'success': True})
+        try:
+            with get_db() as conn:
+                cursor = conn.cursor()
+                # Primeiro deletar transações relacionadas
+                cursor.execute('DELETE FROM transacoes WHERE conta_id = ? AND user_id = ?', (id, user_id))
+                # Depois deletar a conta
+                cursor.execute('DELETE FROM contas WHERE id = ? AND user_id = ?', (id, user_id))
+                conn.commit()
+            
+            return jsonify({'success': True})
+        except Exception as e:
+            print(f"Erro ao deletar conta: {str(e)}")
+            return jsonify({'success': False, 'error': f'Erro ao deletar conta: {str(e)}'}), 500
+    
+    # Se chegou até aqui sem ser PUT nem DELETE, retorna erro
+    return jsonify({'success': False, 'error': 'Método não permitido'}), 405
 
 @contas_bp.route('/api/contas/saldos', methods=['POST'])
 @login_required
@@ -136,8 +185,8 @@ def api_gerenciar_conta(id):
 def api_atualizar_saldos():
     user_id = session.get('user_id')
     
-    dados = request.json
-    alteracoes = dados['alteracoes']
+    dados = request.get_json(silent=True) or {}
+    alteracoes = dados.get('alteracoes', {})
     
     with get_db() as conn:
         cursor = conn.cursor()
@@ -224,7 +273,7 @@ def api_fatura_cartao(id):
 def api_pagar_fatura(cartao_id):
     """Paga a fatura do cartão (transferência da conta corrente)"""
     user_id = session.get('user_id')
-    dados = request.json
+    dados = request.get_json(silent=True) or {}
     
     conta_origem_id = dados.get('conta_origem_id')
     mes = dados.get('mes')

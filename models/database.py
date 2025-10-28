@@ -39,6 +39,8 @@ def init_database():
                 password_hash TEXT NOT NULL,
                 salt TEXT DEFAULT '',
                 ativo BOOLEAN NOT NULL DEFAULT 1,
+                plan TEXT DEFAULT 'free',
+                plan_expires_at TIMESTAMP,
                 criado_em TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                 ultimo_login TIMESTAMP
             )

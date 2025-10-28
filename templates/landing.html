@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Bolso - Controle Financeiro Pessoal</title>
+    <meta name="description" content="Controle suas finanças de forma simples e eficiente">
+
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
+
+    <script nonce="{{ csp_nonce }}">
+        (function () {
+            try {
+                var t = localStorage.getItem('theme');
+                if (t === 'dark') {
+                    document.documentElement.classList.add('dark');
+                }
+            } catch (e) { }
+        })();
+    </script>
+</head>
+
+<body style="background-color: #f8fafc; color: #0f172a; min-height: 100vh;" class="dark:bg-gray-900 dark:text-gray-100">
+    <!-- Header -->
+    <header class="border-b border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900">
+        <div class="container mx-auto px-4 py-3">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">💰</span>
+                    <span class="text-lg font-bold text-gray-900 dark:text-gray-100">Meu Bolso</span>
+                </div>
+
+                <nav class="hidden md:flex items-center gap-6">
+                    <a href="#recursos"
+                        class="text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Recursos</a>
+                    <a href="#planos"
+                        class="text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Planos</a>
+                    <a href="/login"
+                        class="text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Entrar</a>
+                    <a href="/register"
+                        class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium">Criar
+                        conta</a>
+                </nav>
+
+                <button class="md:hidden text-gray-700 dark:text-gray-300" onclick="toggleMenu()">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 6h16M4 12h16M4 18h16" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Mobile Menu -->
+            <div id="mobile-menu" class="hidden md:hidden mt-3 pb-3 space-y-2">
+                <a href="#recursos"
+                    class="block text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Recursos</a>
+                <a href="#planos"
+                    class="block text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Planos</a>
+                <a href="/login"
+                    class="block text-gray-700 dark:text-gray-300 hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Entrar</a>
+                <a href="/register"
+                    class="block px-4 py-2 bg-blue-600 text-white rounded-lg text-center hover:bg-blue-700 transition-colors">Criar
+                    conta</a>
+            </div>
+        </div>
+    </header>
+
+    <!-- Hero Section -->
+    <main>
+        <section class="py-12 md:py-16">
+            <div class="container mx-auto px-4 text-center">
+                <h1 class="text-3xl md:text-4xl font-bold mb-4 text-gray-900 dark:text-gray-100">
+                    Controle financeiro simples e eficiente
+                </h1>
+
+                <p style="color: #374151; font-size: 1.125rem; line-height: 1.75rem;" class="mb-6 max-w-2xl mx-auto">
+                    Organize suas finanças, acompanhe gastos e alcance suas metas com facilidade
+                </p>
+
+                <!-- Badges de Confiança -->
+                <div class="flex flex-wrap justify-center gap-4 mb-8">
+                    <span
+                        class="inline-flex items-center gap-1 px-3 py-1 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-600 rounded-full text-sm font-medium">
+                        ✓ 100% Seguro
+                    </span>
+                    <span
+                        class="inline-flex items-center gap-1 px-3 py-1 bg-blue-100 dark:bg-blue-900/30 text-blue-700 dark:text-blue-400 rounded-full text-sm font-medium">
+                        ✓ Dados Criptografados
+                    </span>
+                    <span
+                        class="inline-flex items-center gap-1 px-3 py-1 bg-purple-100 dark:bg-purple-900/30 text-purple-700 dark:text-purple-400 rounded-full text-sm font-medium">
+                        ✓ Sem Cartão Necessário
+                    </span>
+                </div>
+
+                <div class="flex flex-col sm:flex-row gap-4 justify-center">
+                    <a href="/register"
+                        class="px-6 py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium transition-colors shadow-sm">
+                        Começar gratuitamente
+                    </a>
+                    <a href="#planos"
+                        class="px-6 py-3 border border-slate-300 dark:border-slate-600 rounded-lg hover:border-slate-400 dark:hover:border-slate-500 font-medium transition-colors bg-white dark:bg-gray-800">
+                        Ver planos
+                    </a>
+                </div>
+            </div>
+        </section>
+
+        <!-- Features Section -->
+        <section id="recursos" class="py-12 bg-gray-100 dark:bg-gray-800">
+            <div class="container mx-auto px-4">
+                <h2 class="text-2xl md:text-3xl font-bold text-center mb-8 text-gray-900 dark:text-gray-100">
+                    Recursos principais
+                </h2>
+
+                <div class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-5xl mx-auto">
+                    <!-- Feature 1 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-blue-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Múltiplas contas</h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Gerencie contas bancárias e cartões de crédito em um único lugar
+                        </p>
+                    </div>
+
+                    <!-- Feature 2 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-green-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Relatórios visuais
+                        </h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Gráficos interativos mostram para onde seu dinheiro está indo
+                        </p>
+                    </div>
+
+                    <!-- Feature 3 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-purple-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Seguro e privado</h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Seus dados criptografados e protegidos com tecnologia de ponta
+                        </p>
+                    </div>
+
+                    <!-- Feature 4 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-orange-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Categorização
+                            automática</h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Sistema inteligente que categoriza suas transações automaticamente
+                        </p>
+                    </div>
+
+                    <!-- Feature 5 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-teal-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Exportar relatórios
+                        </h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Exporte seus dados em PDF, Excel ou CSV para análise externa
+                        </p>
+                    </div>
+
+                    <!-- Feature 6 -->
+                    <div
+                        class="bg-white dark:bg-gray-800 p-6 rounded-lg border-l-4 border-red-500 shadow-sm hover:shadow-md transition-shadow">
+                        <h3 class="text-lg font-semibold mb-2 text-gray-900 dark:text-gray-100">Metas financeiras</h3>
+                        <p class="text-gray-700 dark:text-gray-300 text-sm leading-relaxed">
+                            Defina e acompanhe suas metas de economia e investimento
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Pricing Section -->
+        <section id="planos" class="py-12">
+            <div class="container mx-auto px-4">
+                <div class="text-center mb-8">
+                    <h2 class="text-2xl md:text-3xl font-bold mb-4 text-gray-900 dark:text-gray-100">
+                        Escolha seu plano
+                    </h2>
+                    <p class="text-lg text-gray-700 dark:text-gray-300">
+                        Comece grátis e faça upgrade quando precisar
+                    </p>
+                </div>
+
+                <!-- Tabela Comparativa -->
+                <div class="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-lg shadow-lg overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead class="bg-gray-50 dark:bg-slate-700">
+                                <tr>
+                                    <th
+                                        class="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-gray-100">
+                                        Recursos</th>
+                                    <th
+                                        class="px-6 py-4 text-center text-sm font-semibold text-gray-900 dark:text-gray-100">
+                                        <div class="font-bold text-lg">Free</div>
+                                        <div class="text-2xl font-bold text-gray-700 dark:text-gray-300">R$ 0</div>
+                                        <div class="text-xs text-slate-500 dark:text-slate-500">/mês</div>
+                                    </th>
+                                    <th
+                                        class="px-6 py-4 text-center text-sm font-semibold text-white bg-blue-600 relative">
+                                        <div class="font-bold text-lg">Pro</div>
+                                        <div class="text-2xl font-bold">R$ 9,90</div>
+                                        <div class="text-xs text-blue-100">/mês</div>
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y divide-slate-200 dark:divide-slate-600">
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Contas bancárias
+                                    </td>
+                                    <td class="px-6 py-4 text-center text-sm text-gray-700 dark:text-gray-300">Até 2
+                                    </td>
+                                    <td class="px-6 py-4 text-center text-sm text-white">
+                                        <span style="color: #059669; font-weight: bold;">Ilimitadas</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Transações por mês
+                                    </td>
+                                    <td class="px-6 py-4 text-center text-sm text-gray-700 dark:text-gray-300">50</td>
+                                    <td class="px-6 py-4 text-center text-sm text-white">
+                                        <span style="color: #059669; font-weight: bold;">Ilimitadas</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Relatórios básicos
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span style="color: #059669; font-size: 1.125rem;">✓</span>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span style="color: #059669; font-size: 1.125rem;">✓</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Gráficos
+                                        interativos</td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span class="text-red-500 text-lg">✗</span>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span style="color: #059669; font-size: 1.125rem;">✓</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Relatórios
+                                        avançados</td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span class="text-red-500 text-lg">✗</span>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span style="color: #059669; font-size: 1.125rem;">✓</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Exportar dados</td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span class="text-red-500 text-lg">✗</span>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <span style="color: #059669; font-size: 1.125rem;">✓</span>
+                                    </td>
+                                </tr>
+                                <tr class="hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors">
+                                    <td class="px-6 py-4 text-sm text-gray-900 dark:text-gray-100">Suporte</td>
+                                    <td class="px-6 py-4 text-center text-sm text-gray-700 dark:text-gray-300">Email
+                                    </td>
+                                    <td class="px-6 py-4 text-center text-sm text-white">
+                                        <span style="color: #059669; font-weight: bold;">Prioritário</span>
+                                    </td>
+                                </tr>
+                            </tbody>
+                            <tfoot class="bg-gray-50 dark:bg-slate-700">
+                                <tr>
+                                    <td class="px-6 py-4"></td>
+                                    <td class="px-6 py-4 text-center">
+                                        <a href="/register"
+                                            class="inline-block w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg hover:bg-gray-50 dark:hover:bg-slate-600 font-medium text-sm transition-colors">
+                                            Começar grátis
+                                        </a>
+                                    </td>
+                                    <td class="px-6 py-4 text-center">
+                                        <a href="/register?plan=pro"
+                                            class="inline-block w-full px-4 py-2 bg-white text-blue-600 rounded-lg hover:bg-blue-50 font-medium text-sm transition-colors shadow-sm">
+                                            Começar agora
+                                        </a>
+                                    </td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- Footer -->
+    <footer class="border-t border-gray-200 dark:border-gray-700 py-6 bg-white dark:bg-gray-900">
+        <div class="container mx-auto px-4">
+            <div class="flex flex-col md:flex-row justify-between items-center gap-4">
+                <div class="flex items-center gap-2">
+                    <span class="text-lg">💰</span>
+                    <span class="font-bold text-gray-900 dark:text-gray-100">Meu Bolso</span>
+                </div>
+
+                <div class="flex gap-6 text-sm text-gray-700 dark:text-gray-300">
+                    <a href="#" class="hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Privacidade</a>
+                    <a href="#" class="hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Termos</a>
+                    <a href="#" class="hover:text-gray-900 dark:hover:text-gray-100 transition-colors">Contato</a>
+                </div>
+
+                <p class="text-sm text-slate-500 dark:text-slate-500">© 2024 Meu Bolso</p>
+            </div>
+        </div>
+    </footer>
+
+    <script nonce="{{ csp_nonce }}">
+        function toggleMenu() {
+            const menu = document.getElementById('mobile-menu');
+            menu.classList.toggle('hidden');
+        }
+
+        // Smooth scroll
+        document.querySelectorAll('a[href^="#"]').forEach(anchor => {
+            anchor.addEventListener('click', function (e) {
+                const href = this.getAttribute('href');
+                if (href !== '#' && href.length > 1) {
+                    e.preventDefault();
+                    const target = document.querySelector(href);
+                    if (target) {
+                        target.scrollIntoView({
+                            behavior: 'smooth'
+                        });
+                        const menu = document.getElementById('mobile-menu');
+                        if (menu && !menu.classList.contains('hidden')) {
+                            menu.classList.add('hidden');
+                        }
+                    }
+                }
+            });
+        });
+    </script>
+</body>
+
+</html>

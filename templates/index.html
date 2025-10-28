@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="h-full">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>💰 Meu Bolso - Controle de Finanças</title>
+    <link rel="icon"
+        href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>💰</text></svg>">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
+</head>
+
+<body
+    class="h-full bg-gradient-to-br from-slate-50 to-slate-100 dark:from-slate-950 dark:to-slate-900 transition-colors">
+    <div class="min-h-screen flex flex-col">
+        <!-- Header -->
+        <header class="bg-white dark:bg-slate-800 shadow-md">
+            <div class="container mx-auto px-4 py-4">
+                <div class="flex items-center justify-between">
+                    <h1 class="text-2xl font-bold text-slate-800 dark:text-white">💰 Meu Bolso</h1>
+                    <div class="flex items-center gap-2">
+                        <span id="planBadge"
+                            class="text-xs px-2 py-1 rounded bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                            title="Plano atual">FREE</span>
+                        <span class="text-sm text-slate-600 dark:text-slate-300">👤 <span
+                                id="usernameDisplay">Usuário</span></span>
+                        <button data-theme-toggle
+                            class="px-3 py-2 bg-slate-600 text-white rounded-lg hover:bg-slate-700 transition-colors text-sm">
+                            🌙 Tema
+                        </button>
+                        <button data-logout
+                            class="px-3 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors text-sm">
+                            🚪 Sair
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Tab Navigation -->
+        <nav class="bg-white dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700">
+            <div class="container mx-auto px-4">
+                <div class="flex gap-2" role="tablist" aria-label="Navegação principal">
+                    <button data-tab-btn="resumo" id="tab-resumo" role="tab" aria-controls="panel-resumo"
+                        aria-selected="true" tabindex="0"
+                        class="tab-btn px-6 py-3 font-medium text-slate-700 dark:text-slate-300 border-b-2 border-transparent hover:border-blue-500 transition-colors active">
+                        💵 Resumo
+                    </button>
+                    <button data-tab-btn="contas" id="tab-contas" role="tab" aria-controls="panel-contas"
+                        aria-selected="false" tabindex="-1"
+                        class="tab-btn px-6 py-3 font-medium text-slate-700 dark:text-slate-300 border-b-2 border-transparent hover:border-blue-500 transition-colors">
+                        💳 Contas
+                    </button>
+                    <button data-tab-btn="investimentos" id="tab-investimentos" role="tab"
+                        aria-controls="panel-investimentos" aria-selected="false" tabindex="-1"
+                        class="tab-btn px-6 py-3 font-medium text-slate-700 dark:text-slate-300 border-b-2 border-transparent hover:border-blue-500 transition-colors">
+                        📈 Investimentos
+                    </button>
+                    <button data-tab-btn="relatorios" id="tab-relatorios" role="tab" aria-controls="panel-relatorios"
+                        aria-selected="false" tabindex="-1"
+                        class="tab-btn px-6 py-3 font-medium text-slate-700 dark:text-slate-300 border-b-2 border-transparent hover:border-blue-500 transition-colors">
+                        📊 Relatórios
+                    </button>
+                </div>
+            </div>
+        </nav>
+
+        <!-- Main Content -->
+        <main class="flex-1 container mx-auto px-4 py-8">
+            <!-- Resumo Panel -->
+            <section data-tab-panel="resumo" id="panel-resumo" role="tabpanel" aria-labelledby="tab-resumo"
+                class="tab-content active" tabindex="0">
+                <div id="resumo-content" class="space-y-6">
+                    <p class="text-slate-600 dark:text-slate-300">Carregando dados do resumo...</p>
+                </div>
+            </section>
+
+            <!-- Contas Panel -->
+            <section data-tab-panel="contas" id="panel-contas" role="tabpanel" aria-labelledby="tab-contas"
+                class="tab-content hidden" style="display: none;" aria-hidden="true" tabindex="0">
+                <div
+                    class="bg-slate-50 dark:bg-slate-800 rounded-xl shadow-lg p-8 border border-slate-300 dark:border-slate-700">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            💳 Minhas Contas
+                        </h2>
+                        <button data-btn-nova-conta
+                            class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+                            + Nova Conta
+                        </button>
+                    </div>
+                    <div id="contas-content" class="space-y-6">
+                        <p class="text-slate-600 dark:text-slate-300">Carregando dados de contas...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Investimentos Panel -->
+            <section data-tab-panel="investimentos" id="panel-investimentos" role="tabpanel" class="tab-content hidden"
+                style="display: none;" aria-hidden="true" aria-labelledby="tab-investimentos" tabindex="0">
+                <div
+                    class="bg-slate-50 dark:bg-slate-800 rounded-xl shadow-lg p-8 border border-slate-300 dark:border-slate-700">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-2xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            📈 Meus Investimentos
+                        </h2>
+                    </div>
+                    <div id="investimentos-content" class="space-y-6">
+                        <div class="text-center py-12">
+                            <div class="text-6xl mb-4">💼</div>
+                            <p class="text-slate-500 dark:text-slate-400">Em breve: Acompanhe seus investimentos aqui
+                            </p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Relatórios Panel -->
+            <section data-tab-panel="relatorios" id="panel-relatorios" role="tabpanel" class="tab-content hidden"
+                style="display: none;" aria-hidden="true" aria-labelledby="tab-relatorios" tabindex="0">
+                <div id="relatorios-content" class="space-y-6">
+                    <p class="text-slate-600 dark:text-slate-300">Carregando relatórios...</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Footer -->
+        <footer
+            class="bg-white text-slate-600 dark:bg-slate-800 dark:text-slate-300 py-6 mt-8 border-t border-slate-200 dark:border-slate-700">
+            <div class="container mx-auto px-4">
+                <div class="text-center">
+                    <p class="text-sm text-slate-600 dark:text-slate-300">
+                        © <span id="currentYear">2025</span>
+                        <strong class="font-semibold text-slate-800 dark:text-white">Meu Bolso</strong>
+                        - Desenvolvido por
+                        <strong class="font-semibold text-slate-800 dark:text-white">Alexandre Arnoni</strong>
+                    </p>
+                    <p class="text-xs text-slate-600 dark:text-slate-300 mt-2">
+                        Controle financeiro pessoal simplificado
+                    </p>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Modal Nova Conta -->
+    <div id="modal-nova-conta"
+        class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-2xl font-bold text-slate-900 dark:text-white">🏦 Nova Conta</h3>
+                    <button data-btn-fechar-modal
+                        class="text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 text-2xl">
+                        ✕
+                    </button>
+                </div>
+
+                <form id="form-nova-conta" class="space-y-4">
+                    <!-- Nome -->
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Nome da Conta *
+                        </label>
+                        <input type="text" name="nome" required
+                            class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="Ex: Nubank, Santander..." />
+                    </div>
+
+                    <!-- Tipo de Conta -->
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Tipo *
+                        </label>
+                        <select name="tipo_conta" id="select-tipo-conta" required
+                            class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500">
+                            <option value="corrente">💳 Conta Corrente</option>
+                            <option value="cartao">💎 Cartão de Crédito</option>
+                        </select>
+                    </div>
+
+                    <!-- Campos para Conta Corrente -->
+                    <div id="campos-corrente">
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Saldo Inicial
+                        </label>
+                        <input type="number" name="saldo_inicial" step="0.01" value="0"
+                            class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="0.00" />
+                    </div>
+
+                    <!-- Campos para Cartão -->
+                    <div id="campos-cartao" class="hidden space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                                Limite Total *
+                            </label>
+                            <input type="number" name="limite_total" step="0.01" value="0"
+                                class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="5000.00" />
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                                    Dia Fechamento
+                                </label>
+                                <input type="number" name="dia_fechamento" min="1" max="31" value="10"
+                                    class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                                    Dia Vencimento
+                                </label>
+                                <input type="number" name="dia_vencimento" min="1" max="31" value="15"
+                                    class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Cor -->
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">
+                            Cor
+                        </label>
+                        <div class="flex gap-2 items-center">
+                            <input type="color" name="cor" value="#3B82F6"
+                                class="w-16 h-10 border-0 rounded cursor-pointer" />
+                            <span class="text-sm text-slate-500 dark:text-slate-400">Escolha uma cor para
+                                identificação</span>
+                        </div>
+                    </div>
+
+                    <!-- Botões -->
+                    <div class="flex gap-3 pt-4">
+                        <button type="button" data-btn-cancelar-modal
+                            class="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">
+                            Cancelar
+                        </button>
+                        <button type="submit"
+                            class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">
+                            Criar Conta
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Nova Transação -->
+    <div id="modal-transacao" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-800 rounded-xl shadow-2xl max-w-md w-full max-h-[90vh] overflow-y-auto">
+            <div class="p-6">
+                <div class="flex items-center justify-between mb-6">
+                    <h3 class="text-2xl font-bold text-slate-900 dark:text-white">🧾 Nova Transação</h3>
+                    <button data-tx-close
+                        class="text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 text-2xl">✕</button>
+                </div>
+
+                <form id="form-transacao" class="space-y-4">
+                    <input type="hidden" name="tipo" value="receita" />
+                    <div class="grid grid-cols-2 gap-2">
+                        <button type="button" data-tx-tipo="receita" id="btn-tipo-receita"
+                            class="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-all">💰
+                            Receita</button>
+                        <button type="button" data-tx-tipo="despesa" id="btn-tipo-despesa"
+                            class="px-3 py-2 bg-slate-300 hover:bg-slate-400 text-slate-700 rounded-lg text-sm font-medium transition-all">💸
+                            Despesa</button>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Descrição
+                            *</label>
+                        <input name="descricao" required
+                            class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            placeholder="Ex: Salário, Mercado, Uber" />
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Valor
+                                *</label>
+                            <input type="number" step="0.01" min="0" name="valor" required
+                                class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Categoria
+                                *</label>
+                            <input name="categoria" id="tx-categoria-input" required list="categorias-list"
+                                autocomplete="off"
+                                class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                placeholder="Ex: Salário, Alimentação" />
+                            <datalist id="categorias-list"></datalist>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 dark:text-slate-300 mb-2">Conta *</label>
+                        <select name="conta_id" id="tx-conta-select" required
+                            class="w-full px-4 py-2 border border-slate-300 dark:border-slate-600 rounded-lg bg-white dark:bg-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"></select>
+                    </div>
+
+                    <label class="inline-flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                        <input type="checkbox" name="pago" checked class="accent-blue-600" />
+                        Marcado como pago
+                    </label>
+
+                    <div class="flex gap-3 pt-4">
+                        <button type="button" data-tx-cancel
+                            class="flex-1 px-4 py-2 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-300 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors">Cancelar</button>
+                        <button type="submit"
+                            class="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium transition-colors">Salvar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="{{ url_for('static', filename='js/vendor/chart.umd.min.js') }}" defer {% if csp_nonce
+        %}nonce="{{ csp_nonce }}" {% endif %}></script>
+    <script src="{{ url_for('static', filename='js/main.js') }}" defer {% if csp_nonce %}nonce="{{ csp_nonce }}" {%
+        endif %}></script>
+</body>
+
+</html>

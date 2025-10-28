@@ -11,17 +11,19 @@ relatorios_bp = Blueprint('relatorios', __name__)
 @relatorios_bp.route('/api/relatorios/resumo-periodo')
 @login_required
 def api_relatorio_resumo_periodo():
-    data_inicio = request.args.get('data_inicio')
-    data_fim = request.args.get('data_fim')
+    mes_inicio = request.args.get('mes_inicio', type=int)
+    ano_inicio = request.args.get('ano_inicio', type=int)
+    mes_fim = request.args.get('mes_fim', type=int)
+    ano_fim = request.args.get('ano_fim', type=int)
     user_id = session.get('user_id')
     
-    if not data_inicio or not data_fim:
-        return jsonify({'success': False, 'error': 'Data início e fim são obrigatórias'}), 400
+    if not all([mes_inicio, ano_inicio, mes_fim, ano_fim]):
+        return jsonify({'success': False, 'error': 'Período completo é obrigatório (mes_inicio, ano_inicio, mes_fim, ano_fim)'}), 400
     
     with get_db() as conn:
         cursor = conn.cursor()
         
-        # Resumo geral do período
+        # Resumo geral do período usando mes/ano
         cursor.execute('''
             SELECT 
                 SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END) as total_receitas,
@@ -29,8 +31,10 @@ def api_relatorio_resumo_periodo():
                 COUNT(CASE WHEN tipo = 'receita' THEN 1 END) as qtd_receitas,
                 COUNT(CASE WHEN tipo = 'despesa' THEN 1 END) as qtd_despesas
             FROM transacoes 
-            WHERE user_id = ? AND data_transacao BETWEEN ? AND ?
-        ''', (user_id, data_inicio, data_fim))
+            WHERE user_id = ? 
+              AND ((ano > ?) OR (ano = ? AND mes >= ?))
+              AND ((ano < ?) OR (ano = ? AND mes <= ?))
+        ''', (user_id, ano_inicio, ano_inicio, mes_inicio, ano_fim, ano_fim, mes_fim))
         
         resumo = cursor.fetchone()
         
@@ -38,10 +42,12 @@ def api_relatorio_resumo_periodo():
         cursor.execute('''
             SELECT categoria, SUM(valor) as total
             FROM transacoes 
-            WHERE user_id = ? AND tipo = 'despesa' AND data_transacao BETWEEN ? AND ?
+            WHERE user_id = ? AND tipo = 'despesa'
+              AND ((ano > ?) OR (ano = ? AND mes >= ?))
+              AND ((ano < ?) OR (ano = ? AND mes <= ?))
             GROUP BY categoria
             ORDER BY total DESC
-        ''', (user_id, data_inicio, data_fim))
+        ''', (user_id, ano_inicio, ano_inicio, mes_inicio, ano_fim, ano_fim, mes_fim))
         
         gastos_categoria = [dict(row) for row in cursor.fetchall()]
         
@@ -49,25 +55,29 @@ def api_relatorio_resumo_periodo():
         cursor.execute('''
             SELECT categoria, SUM(valor) as total
             FROM transacoes 
-            WHERE user_id = ? AND tipo = 'receita' AND data_transacao BETWEEN ? AND ?
+            WHERE user_id = ? AND tipo = 'receita'
+              AND ((ano > ?) OR (ano = ? AND mes >= ?))
+              AND ((ano < ?) OR (ano = ? AND mes <= ?))
             GROUP BY categoria
             ORDER BY total DESC
-        ''', (user_id, data_inicio, data_fim))
+        ''', (user_id, ano_inicio, ano_inicio, mes_inicio, ano_fim, ano_fim, mes_fim))
         
         receitas_categoria = [dict(row) for row in cursor.fetchall()]
         
-        # Transações por dia
+        # Transações agrupadas por mês (já que não temos data_transacao)
         cursor.execute('''
-            SELECT DATE(data_transacao) as data, 
+            SELECT ano || '-' || PRINTF('%02d', mes) as periodo,
                    SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END) as receitas,
                    SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END) as despesas
             FROM transacoes 
-            WHERE user_id = ? AND data_transacao BETWEEN ? AND ?
-            GROUP BY DATE(data_transacao)
-            ORDER BY data
-        ''', (user_id, data_inicio, data_fim))
+            WHERE user_id = ?
+              AND ((ano > ?) OR (ano = ? AND mes >= ?))
+              AND ((ano < ?) OR (ano = ? AND mes <= ?))
+            GROUP BY ano, mes
+            ORDER BY ano, mes
+        ''', (user_id, ano_inicio, ano_inicio, mes_inicio, ano_fim, ano_fim, mes_fim))
         
-        transacoes_dia = [dict(row) for row in cursor.fetchall()]
+        transacoes_periodo = [dict(row) for row in cursor.fetchall()]
     
     return jsonify({
         'resumo': {
@@ -79,7 +89,7 @@ def api_relatorio_resumo_periodo():
         },
         'gastos_categoria': gastos_categoria,
         'receitas_categoria': receitas_categoria,
-        'transacoes_dia': transacoes_dia
+        'transacoes_periodo': transacoes_periodo
     })
 
 @relatorios_bp.route('/api/relatorios/evolucao-mensal')
