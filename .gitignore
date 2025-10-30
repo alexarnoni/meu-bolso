@@ -47,6 +47,9 @@ certs/
 backups/
 *.backup
 
+# Node.js
+node_modules/
+
 # IDE
 .vscode/
 .idea/
